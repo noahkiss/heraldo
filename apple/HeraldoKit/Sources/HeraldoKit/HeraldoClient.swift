@@ -264,15 +264,31 @@ public struct HeraldoClient: Sendable {
     // MARK: Devices
 
     public func register(_ registration: DeviceRegistration) async throws -> Device {
-        var r = request("v1/devices", method: "POST", token: readToken)
-        r.httpBody = try JSONEncoder().encode(registration)
-        return try await send(r)
+        try await sendDevice(registration) { self.request("v1/devices", method: "POST", token: self.readToken) }
     }
 
     public func updateDevice(id: String, _ registration: DeviceRegistration) async throws -> Device {
-        var r = request("v1/devices/\(escape(id))", method: "PUT", token: readToken)
+        try await sendDevice(registration) {
+            self.request("v1/devices/\(self.escape(id))", method: "PUT", token: self.readToken)
+        }
+    }
+
+    /// Sends a registration. A server before build_date refuses the field
+    /// with 400; then it sends the registration again without it.
+    private func sendDevice(_ registration: DeviceRegistration,
+                            _ make: () -> URLRequest) async throws -> Device {
+        var r = make()
         r.httpBody = try JSONEncoder().encode(registration)
-        return try await send(r)
+        do {
+            return try await send(r)
+        } catch let HeraldoError.http(status, message) where status == 400 && registration.buildDate != nil
+            && message.contains("build_date") {
+            var without = registration
+            without.buildDate = nil
+            var again = make()
+            again.httpBody = try JSONEncoder().encode(without)
+            return try await send(again)
+        }
     }
 
     // MARK: Server settings

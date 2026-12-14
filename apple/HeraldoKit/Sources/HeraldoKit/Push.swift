@@ -115,6 +115,28 @@ public extension AppInfo {
         return "\(v) (\(b))"
     }
 
+    /// When the build was made, RFC 3339, for build_date: the build number
+    /// is the build's UTC time, yyyyMMddHHmm, as apple/scripts sets it. Nil
+    /// for any other build number, such as a local build's 1.
+    static func buildDate(_ bundle: Bundle = .main) -> String? {
+        buildDate(buildNumber: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")
+    }
+
+    static func buildDate(buildNumber: String) -> String? {
+        guard buildNumber.count == 12, buildNumber.allSatisfy(\.isASCII), buildNumber.allSatisfy(\.isNumber) else {
+            return nil
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyyMMddHHmm"
+        f.isLenient = false
+        guard let date = f.date(from: buildNumber) else { return nil }
+        let out = ISO8601DateFormatter()
+        out.formatOptions = [.withInternetDateTime]
+        return out.string(from: date)
+    }
+
     /// The source the app posts events and acks under.
     static let source = "heraldo-app"
 }

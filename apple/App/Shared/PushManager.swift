@@ -212,7 +212,7 @@ final class PushManager {
         let reg = DeviceRegistration(
             token: token, environment: environment, topic: Bundle.main.bundleIdentifier ?? "",
             name: Self.deviceName, platform: Self.platform, appVersion: AppInfo.version(),
-            permissions: permissions, liveActivityToken: liveToken)
+            permissions: permissions, liveActivityToken: liveToken, buildDate: AppInfo.buildDate())
         let last = reported
         guard force || last != reg else { return }
         do {

@@ -129,6 +129,25 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(p["critical_alerts"], "a build without the entitlement never sends it")
     }
 
+    func testRegistrationEncodesBuildDate() throws {
+        var r = DeviceRegistration(token: "ab12", environment: .production, topic: "com.example.app",
+                                   name: nil, platform: nil, appVersion: nil, permissions: nil,
+                                   buildDate: AppInfo.buildDate(buildNumber: "202611261949"))
+        var obj = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as? [String: Any])
+        XCTAssertEqual(obj["build_date"] as? String, "2026-11-26T19:49:00Z")
+        r.buildDate = nil
+        obj = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as? [String: Any])
+        XCTAssertNil(obj["build_date"], "an unknown build date is left out")
+    }
+
+    func testBuildDateFromBuildNumber() {
+        XCTAssertEqual(AppInfo.buildDate(buildNumber: "202601020304"), "2026-01-02T03:04:00Z")
+        XCTAssertNil(AppInfo.buildDate(buildNumber: "1"), "a local build has no date")
+        XCTAssertNil(AppInfo.buildDate(buildNumber: ""))
+        XCTAssertNil(AppInfo.buildDate(buildNumber: "202613011200"), "month 13")
+        XCTAssertNil(AppInfo.buildDate(buildNumber: "2026112619a9"))
+    }
+
     func testRegistrationEncodesCriticalAlerts() throws {
         let r = DeviceRegistration(token: "ab12", environment: .production, topic: "com.example.app",
                                    name: "Phone", platform: "iOS", appVersion: "1.0 (1)",

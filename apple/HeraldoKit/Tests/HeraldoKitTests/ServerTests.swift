@@ -199,6 +199,17 @@ final class ServerTests: XCTestCase {
         reg.token = String(token.reversed())
         let moved = try await client.updateDevice(id: dev.id, reg)
         XCTAssertEqual(moved.tokenSuffix, String(reg.token.suffix(8)))
+
+        // An old build opens the build-age incident; a new one resolves it.
+        let ageKey = "build-age:\(dev.id)"
+        reg.buildDate = AppInfo.buildDate(buildNumber: "202001010000")
+        _ = try await client.updateDevice(id: dev.id, reg)
+        st = try await client.state()
+        XCTAssertNotNil(st.incidents.first { $0.key == ageKey }, "an old build opens an incident")
+        reg.buildDate = ISO8601DateFormatter().string(from: Date())
+        _ = try await client.updateDevice(id: dev.id, reg)
+        st = try await client.state()
+        XCTAssertNil(st.incidents.first { $0.key == ageKey }, "a new build resolves it")
     }
 
     /// A progress start, update and end from LivePatch, read back with

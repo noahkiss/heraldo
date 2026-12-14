@@ -626,6 +626,9 @@ public struct DeviceRegistration: Codable, Hashable, Sendable {
     public var name: String?
     public var platform: String?
     public var appVersion: String?
+    /// When the build was made, RFC 3339 (`AppInfo.buildDate`). Nil leaves
+    /// it out.
+    public var buildDate: String?
     public var permissions: Permissions?
     /// The push-to-start token for Live Activities, hex.
     public var liveActivityToken: String?
@@ -637,19 +640,21 @@ public struct DeviceRegistration: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case token, environment, topic, name, platform, permissions
         case appVersion = "app_version"
+        case buildDate = "build_date"
         case liveActivityToken = "live_activity_token"
         case focusFilter = "focus_filter"
     }
 
     public init(token: String, environment: APNsEnvironment, topic: String, name: String?,
                 platform: String?, appVersion: String?, permissions: Permissions?,
-                liveActivityToken: String? = nil) {
+                liveActivityToken: String? = nil, buildDate: String? = nil) {
         self.token = token
         self.environment = environment
         self.topic = topic
         self.name = name
         self.platform = platform
         self.appVersion = appVersion
+        self.buildDate = buildDate
         self.permissions = permissions
         self.liveActivityToken = liveActivityToken
     }
