@@ -1077,6 +1077,11 @@ An incident is the events that share a `key` with kind `incident`. The
 server keeps one row per key and stores a snapshot of it on each incident
 event, in the server field `incident`.
 
+The server raises some incidents itself, with source `heraldo`: check-ins
+(`checkin:<slug>`), device permissions (`device:<id>:<permission>`), an old
+app build (`build-age:<id>`, "Build age") and, on a standby, the primary
+down (`heraldo:primary`).
+
 | Event | Incident after it |
 |---|---|
 | `open`, `update`, no action | A new or resolved incident opens at this event. An acked one stays acked; an open one stays open. |

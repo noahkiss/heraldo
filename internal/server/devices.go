@@ -173,7 +173,7 @@ func (s *server) registerDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.permissionHealth(r.Context(), old, got)
-	s.judgeBuildAge(r.Context(), got)
+	s.judgeBuildAge(r.Context(), got.ID)
 	s.liveTokenChanged(old, got)
 	status := http.StatusOK
 	if created {
@@ -193,7 +193,7 @@ func (s *server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.permissionHealth(r.Context(), &old, got)
-	s.judgeBuildAge(r.Context(), got)
+	s.judgeBuildAge(r.Context(), got.ID)
 	s.liveTokenChanged(&old, got)
 	writeJSON(w, http.StatusOK, deviceJSON(got))
 }
@@ -223,7 +223,7 @@ func (s *server) removeDevice(w http.ResponseWriter, r *http.Request) {
 		gone.Alerts, gone.TimeSensitive, gone.LiveActivities, gone.CriticalAlerts = nil, nil, nil, nil
 		s.permissionHealth(r.Context(), &old, gone)
 	}
-	s.judgeBuildAge(r.Context(), got)
+	s.judgeBuildAge(r.Context(), got.ID)
 	writeJSON(w, http.StatusOK, deviceJSON(got))
 }
 

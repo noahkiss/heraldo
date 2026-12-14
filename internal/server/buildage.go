@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -47,7 +48,7 @@ func (s *server) tickBuildAge(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		s.judgeBuildAge(ctx, d)
+		s.judgeBuildAge(ctx, d.ID)
 	}
 }
 
@@ -55,13 +56,21 @@ func (s *server) tickBuildAge(ctx context.Context) {
 // its state: open while the device is active and its build is older than
 // devices.build_age_days, resolved otherwise. 0 days turns the check off and
 // resolves every open one. A standby raises nothing: the primary owns the
-// incident.
-func (s *server) judgeBuildAge(ctx context.Context, d store.Device) {
+// incident. It loads the device under the lock, so a tick never judges a
+// build that a registration has just replaced.
+func (s *server) judgeBuildAge(ctx context.Context, id string) {
 	if s.Standby {
 		return
 	}
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
+	d, err := s.Store.GetDevice(ctx, id)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			s.Logger.Error("build age: device", "device", id, "err", err)
+		}
+		return
+	}
 	key := buildAgePrefix + d.ID
 	state, err := s.Store.IncidentState(ctx, key)
 	if err != nil {
