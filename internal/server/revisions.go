@@ -57,6 +57,7 @@ func (r *revisions) snapshot() api.Revisions {
 		Checks: g(store.DomainChecks), Projects: g(store.DomainProjects), Views: g(store.DomainViews),
 		Held: g(store.DomainHeld), Activities: g(store.DomainActivities), Llm: g(store.DomainLLM),
 		Mutes: g(store.DomainMutes), Settings: g(store.DomainSettings), Delivery: g(store.DomainDelivery),
+		Approvals: g(store.DomainApprovals),
 	}}
 }
 

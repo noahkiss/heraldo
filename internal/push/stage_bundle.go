@@ -21,7 +21,8 @@ import (
 //
 // Only pushes at level active bundle: time-sensitive and critical always
 // push on their own, and a passive replace keeps its own collapse id. A
-// re-alert never bundles. The window lives in memory: after a restart the
+// re-alert never bundles, and neither does an approval's asking event: a
+// bundle would drop its category and buttons. The window lives in memory: after a restart the
 // next push opens a new one.
 //
 // With a bundle text hook (SetBundleText, the LLM's decisions role), the
@@ -32,6 +33,9 @@ import (
 func (p *Pusher) bundleStage(ctx context.Context, r *Run) Verdict {
 	if r.OpenFor > 0 {
 		return Pass("re-alert: not bundled")
+	}
+	if AsksApproval(r.Event) {
+		return Pass("approval: never bundled")
 	}
 	if r.Decision.Level != api.LevelActive {
 		return Pass("level " + string(r.Decision.Level) + ": never bundled")

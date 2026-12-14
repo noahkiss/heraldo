@@ -35,11 +35,12 @@ heraldo mcp [--read-only]
 - Without `HERALDO_URL` or `HERALDO_TOKEN`, the server still starts and lists
   only `overview`. `overview` fails with `not_configured` and names the missing
   variable and the env file.
-- With `--read-only`, or without a write token, only the nine read tools are
+- With `--read-only`, or without a write token, only the fifteen read tools are
   listed. `overview` says why in `server.write_off`. `--read-only` also drops
   `settings_write`.
 - One source per harness lets the owner mute one agent: `mute` with
-  `source: agent:codex`.
+  `source: agent:codex`. A mute never holds back an approval's push
+  (docs/api.md, "Approvals").
 
 ## Tools
 
@@ -67,6 +68,8 @@ heraldo mcp [--read-only]
 | `guidance_write` | Add, edit or delete a guidance line | write |
 | `llm_status` | The LLM assistant: mode as set and in force, chat on or off, circuit, budget, last error | read |
 | `ask` | Ask the server's LLM assistant about the stored events; an answer with cited ids and an optional proposal it never applies | read |
+| `approval_request` | Ask the owner a question with allow and deny buttons, and wait up to `wait_s` for the answer | write |
+| `approval_read` | One approval's state and answer; `wait_s` keeps waiting for it | read |
 
 Each tool's description says what it is best for, what it returns, what it is
 not for, and which tool follows it. Two short notes on the newer ones:
@@ -108,6 +111,16 @@ not for, and which tool follows it. Two short notes on the newer ones:
   and spend no LLM budget. Apply a proposal with `views_write`,
   `guidance_write` or `mute` only when the owner agrees. The LLM is off by
   default; `ask` then fails with `llm_off`.
+- `approval_request`. Best for: an action that needs the owner's yes first,
+  such as a deploy, a deletion or a message in their name. It waits up to
+  `wait_s` (default 60) and returns `allowed`, true only for an allow
+  answer. Still pending then: call `approval_read` with the id and `wait_s`;
+  never ask twice (set `dedup`). Treat expired as no. `wait_s` is at most
+  600 on stdio and 20 over HTTP, inside the server's write timeout. Not for:
+  telling the owner something (`send`). See docs/api.md, "Approvals".
+- `approval_read`. Best for: the answer to a pending approval, later or
+  after a wait ran out. Not for: the approval's events;
+  `events_search key=approval:<id>` lists those.
 - `overview` marks a flapping incident: `flapping`, `flap_count` and
   `flap_since` on the item, and `[open, flapping (4 opens)]` in the text. Its
   opens update one notification and do not page (docs/api.md, "Flap
@@ -132,6 +145,9 @@ Left out on purpose:
 - Retiring a device. A wrong call stops pushes to the owner's phone. The CLI
   has `heraldo devices retire`.
 - Icons and the event stream.
+- Answering an approval. The owner answers in the apps; an agent that could
+  answer would approve its own request. The server refuses an answer from
+  the token that asked.
 - Secrets, such as `llm.token`. `settings_write` refuses them, since they
   would land in the transcript. The owner sets them with
   `heraldo settings set llm.token -` and stdin.
@@ -172,13 +188,13 @@ to do>.`, and `structuredContent.error` with `code`, `status`, `message` and
 | `not_configured` | `HERALDO_URL` or `HERALDO_TOKEN` is not set |
 | `unauthorized` | The server rejected the read or the write token (401) |
 | `forbidden` | The token lacks the scope (403) |
-| `not_found` | No such event, check, activity or mute (404) |
+| `not_found` | No such event, check, activity, mute or approval (404) |
 | `invalid` | Bad arguments, or the server's 400 text |
 | `too_large` | The server refused the size (413) |
 | `no_open_incident` | `incident_act` on a key with no open incident |
 | `nothing_open` | `hold_act` with no id that names an open entry (409) |
 | `unreachable` | No answer from `HERALDO_URL` |
-| `server_too_old` | The server cannot list newest first (pass `order: oldest`), or has no saved views, or no LLM or guidance |
+| `server_too_old` | The server cannot list newest first (pass `order: oldest`), or has no saved views, no LLM or guidance, or no approvals |
 | `unsupported_filter` | The server has no `project` field yet, no project mutes, or no snooze (`remind`) |
 | `locked_by_env` | `settings_write` on a key a server flag or env var sets |
 | `no_secret_key` | The server has no `HERALDO_SECRET_KEY_FILE` for a secret write |
@@ -267,9 +283,9 @@ without the CLI, or a hosted agent that can only reach a URL.
 
   | Scope | Tools |
   |---|---|
-  | `read` | the nine read tools |
-  | `write` | the read and write tools, fifteen |
-  | `admin` | all sixteen, with `settings_write` |
+  | `read` | the fifteen read tools |
+  | `write` | the read and write tools, twenty-three |
+  | `admin` | all twenty-four, with `settings_write` |
 
 - A `write` token may also read through MCP, because a client sends one token
   and the write tools read before they write. Outside MCP the same token still
@@ -277,7 +293,8 @@ without the CLI, or a hosted agent that can only reach a URL.
 - The tools call the API in the server's own process, so each call is
   checked as the REST call is. Nothing leaves the process.
 - Posted events have source `agent:<token name>`. Give each agent its own
-  token, and `mute` with `source: agent:<name>` silences one agent.
+  token, and `mute` with `source: agent:<name>` silences one agent, except
+  its approvals.
 - `unread` reads the `inbox` cursor. `send` has no default project or host.
 - The request log has one line per POST, with the token's name.
 - Put the server behind TLS. The token is a bearer credential.

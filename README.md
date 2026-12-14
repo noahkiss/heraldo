@@ -57,6 +57,8 @@ Three principles follow, and every feature is judged against them:
   same list. Off by default.
 - A daily digest at a set time, and a flag on incidents open for days with
   no update. Both are off by default.
+- Approvals: a script or an agent asks a question with its own allow and
+  deny buttons, and gets your answer back from the phone or the Mac.
 - Attachments: screenshots, logs and PDFs stored with an event. The apps show
   images and text inline; agents read them over MCP.
 - An optional assistant on any OpenAI-compatible endpoint, a local one
@@ -129,7 +131,9 @@ docker compose -f deploy/compose.yml up --build
 
    Each app device holds a token pair, as the CLI does: a `read` token to sync
    history, mark events read and register for push, and a `write` token for
-   the notification actions (Ack) and for sending an event.
+   the notification actions (Ack), answering approvals and sending an event.
+   An approval's sender must use another write token: the token that asked
+   may not answer.
 
    A fourth field, `trusted-ingest`, marks a relay that receives notifications
    first and forwards them to heraldo. Its `details.tee.hold` becomes the
@@ -329,6 +333,7 @@ any `-wal` and `-shm` files left beside the old database first.
 | `heraldo tail` | Prints new events as they arrive. It takes the `ls` filters, `--unread` (start at the read cursor), `--mark` (move the cursor; not with filters) and `--exec <command>`. |
 | `heraldo ack <key>`, `heraldo resolve <key>` | Posts an `ack` or `resolve` event for an open incident. `-m` adds a note; `--force` posts for a key with no open incident. |
 | `heraldo send` | Posts a notification to an Apprise-compatible notify URL, with an optional heraldo fallback. `--attach <file>` posts to the heraldo API instead. |
+| `heraldo approve [flags] <title>` | Asks the owner a question and waits for the answer from the apps. `--allow` and `--deny` (repeatable, `Label` or `id=Label`) name the buttons; `--body`, `--timeout 10m`, `--on-timeout <id>`, `--wait`, `--level`, `--project`, `--dedup`, `--json`. Prints the choice id. Exits 0 on an allow choice, 1 on a deny choice, 2 on a usage error, 3 with no answer (expired, or `--wait` ran out), 4 on any other error. Needs `HERALDO_WRITE_TOKEN` only. See [docs/api.md](docs/api.md#approvals). |
 | `heraldo mcp [--read-only]` | Serves the MCP tools for coding agents on stdio. The server can serve them over HTTP too (`HERALDO_MCP_HTTP`). See [docs/mcp.md](docs/mcp.md). |
 | `heraldo ask [--project p] [--key k] [--view v] [--since 12h] "question"` | Asks the server's assistant about the stored events. Prints the answer, the cited event ids, and any suggested change with the command that applies it. Needs `llm.chat` on. |
 | `heraldo llm status`, `llm test` | Prints the assistant's mode (as set and in force), endpoint host, models, circuit, budget and last error; `test` asks the endpoint a trivial question and needs `HERALDO_ADMIN_TOKEN`. |
@@ -351,12 +356,12 @@ Settings come from the environment first, then from an env file:
 |---|---|
 | `HERALDO_URL` | The server root, such as `https://heraldo.example.net` |
 | `HERALDO_TOKEN` | A `read` token |
-| `HERALDO_WRITE_TOKEN` | A `write` token, for `ack`, `resolve`, changing checks and minting ping keys |
+| `HERALDO_WRITE_TOKEN` | A `write` token, for `ack`, `resolve`, `approve`, changing checks and minting ping keys |
 | `HERALDO_ADMIN_TOKEN` | An `admin` token, for `settings set` and `unset`, the `delivery` and `sources review` writes, and the MCP tool `settings_write`. Default: the write token. |
 | `HERALDO_CURSOR` | The read cursor's name. Default: `inbox`, the cursor every client shares. Set another name for a separate cursor. |
-| `HERALDO_SOURCE` | The `source` of `ack` and `resolve` events. Default: `heraldo-cli`. |
+| `HERALDO_SOURCE` | The `source` of `ack`, `resolve` and `approve` events. Default: `heraldo-cli`. |
 | `HERALDO_SEND_URL`, `APPRISE_URL` | `send`'s notify URL; the first one set wins |
-| `HERALDO_PROJECT` | `send`: the project, when `--project` is not given |
+| `HERALDO_PROJECT` | `send` and `approve`: the project, when `--project` is not given |
 | `NOTIFY_EXTRA_JSON` | `send`: extra JSON fields for the payload, such as `"_nonce": "abc"` |
 | `HERALDO_FALLBACK_URL` | `send`: a heraldo server, such as a standby, for when the notify URL fails |
 | `HERALDO_FALLBACK_TOKEN` | `send`: a `write` token for the fallback |
@@ -479,6 +484,12 @@ app group.
   notification; it waits in the inbox. The extension fetches the full
   event by id and attaches the image, else the source's icon from the
   server's registry. A digest keeps its one line; a tap opens the full text.
+- **Approvals**: an approval's notification has the sender's own buttons,
+  deny ones in red; a button answers with the write token without opening
+  the app. The event shows every choice and a note field, and then the
+  answer. The Mac app has no extension, so a Mac notification shows Allow
+  and Deny (or Choose…, for more than one of either) and the event has the
+  full list. See [docs/api.md](docs/api.md#approvals).
 - **Settings**: the mutes in force, with End. Quiet hours, the badge and
   emergency escalation are server settings, shown here for every device:
   with an admin token (an optional field beside the read and write tokens)

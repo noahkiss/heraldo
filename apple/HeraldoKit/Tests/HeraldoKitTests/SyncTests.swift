@@ -94,7 +94,8 @@ final class StreamParserTests: XCTestCase {
 
 final class RevisionsTests: XCTestCase {
     private let all: [String: Int64] = ["events": 1, "cursor": 1, "state": 1, "checks": 1, "projects": 1, "views": 1,
-                                        "held": 1, "activities": 1, "llm": 1, "mutes": 1, "settings": 1]
+                                        "held": 1, "activities": 1, "llm": 1, "mutes": 1, "settings": 1,
+                                        "approvals": 1]
 
     func testFirstVectorAndNewBootAreFull() {
         let v = Revisions(boot: "a", rev: all)

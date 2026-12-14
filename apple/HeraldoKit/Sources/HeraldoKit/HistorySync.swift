@@ -12,12 +12,13 @@ public struct HistoryCache: Codable, Equatable, Sendable {
     public var olderCursor: String?
     /// The server has no events older than the oldest kept.
     public var reachedEnd = false
-    /// The cache's format. A cache from before `format` kept events
-    /// without their delivery stamp, so it is dropped and synced again.
+    /// The cache's format. A cache in an older format kept events without
+    /// a field this build reads (the delivery stamp in 2, the approval in
+    /// 3), so it is dropped and synced again.
     public var format: Int?
 
     /// The format this build writes.
-    public static let currentFormat = 2
+    public static let currentFormat = 3
 
     /// The most events kept. Past it the oldest go, and with them the way to
     /// page further back from the cache.

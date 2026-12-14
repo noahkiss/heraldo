@@ -62,6 +62,10 @@ writing:
                    it is still open (HERALDO_WRITE_TOKEN)
   hold release|suppress <id>...
                    close held entries with one diagnosis, or with none
+  approve [flags] <title>
+                   ask the owner a question and wait for the answer; --allow and
+                   --deny name the buttons; prints the choice id; exits 0 on allow,
+                   1 on deny, 3 on no answer, 4 on error (HERALDO_WRITE_TOKEN)
   send             send a notification through HERALDO_SEND_URL or APPRISE_URL
                    --attach <file> (repeatable) posts to the heraldo API instead
 
@@ -164,7 +168,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 		"mute": a.mute, "mutes": a.mutes, "snooze": a.snooze, "hold": a.hold, "devices": a.devices,
 		"projects": a.projects, "state": a.state, "activities": a.activities, "views": a.views,
 		"digest": a.digest, "guidance": a.guidance, "llm": a.llm, "ask": a.ask,
-		"delivery": a.delivery, "sources": a.sources,
+		"delivery": a.delivery, "sources": a.sources, "approve": a.approve,
 	}
 	name := args[0]
 	switch name {
@@ -182,12 +186,21 @@ func (a *app) run(ctx context.Context, args []string) int {
 	}
 	if err := a.loadEnvFile(); err != nil {
 		fmt.Fprintf(a.stderr, "heraldo: env file: %v\n", err)
+		if name == "approve" {
+			return approveError
+		}
 		return 1
 	}
 	err := cmd(ctx, args[1:])
+	var ex *exitError
 	switch {
 	case err == nil:
 		return 0
+	case errors.As(err, &ex):
+		if ex.err != nil {
+			fmt.Fprintf(a.stderr, "heraldo %s: %v\n", name, ex.err)
+		}
+		return ex.code
 	case errors.Is(err, flag.ErrHelp):
 		return 0
 	case errors.Is(err, errUsage):
@@ -198,6 +211,20 @@ func (a *app) run(ctx context.Context, args []string) int {
 		fmt.Fprintf(a.stderr, "heraldo %s: %v\n", name, err)
 		return 1
 	}
+}
+
+// exitError ends the command with its own exit code, after printing err
+// when it is set. approve uses it: there 1 means deny, not failure.
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e *exitError) Error() string {
+	if e.err == nil {
+		return fmt.Sprintf("exit %d", e.code)
+	}
+	return e.err.Error()
 }
 
 // errQuiet is a failure the command already reported in its own words.

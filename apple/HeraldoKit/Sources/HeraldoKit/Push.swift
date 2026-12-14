@@ -16,6 +16,8 @@ public struct PushInfo: Equatable, Sendable {
     /// An https icon the event links to.
     public var iconURL: String?
     public var truncated: Bool
+    /// On an event that asks an approval: its id and choices.
+    public var approval: PushApproval?
 
     public init?(userInfo: [AnyHashable: Any]) {
         guard let h = userInfo["heraldo"] as? [String: Any], let id = h["id"] as? String, !id.isEmpty else {
@@ -32,6 +34,34 @@ public struct PushInfo: Equatable, Sendable {
         icon = h["icon"] as? String
         iconURL = h["icon_url"] as? String
         truncated = (h["truncated"] as? Bool) ?? ((h["truncated"] as? NSNumber)?.boolValue ?? false)
+        approval = (h["approval"] as? [String: Any]).flatMap(PushApproval.init(_:))
+    }
+}
+
+/// An approval's id and choices, as a push carries them.
+public struct PushApproval: Equatable, Sendable {
+    public var id: String
+    public var allow: [ApprovalChoice]
+    public var deny: [ApprovalChoice]
+
+    public init(id: String, allow: [ApprovalChoice], deny: [ApprovalChoice]) {
+        self.id = id
+        self.allow = allow
+        self.deny = deny
+    }
+
+    init?(_ d: [String: Any]) {
+        guard let id = d["id"] as? String, !id.isEmpty else { return nil }
+        func choices(_ v: Any?) -> [ApprovalChoice] {
+            ((v as? [[String: Any]]) ?? []).compactMap { c in
+                guard let id = c["id"] as? String, let label = c["label"] as? String, !id.isEmpty else { return nil }
+                return ApprovalChoice(id: id, label: label)
+            }
+        }
+        self.id = id
+        allow = choices(d["allow"])
+        deny = choices(d["deny"])
+        guard !allow.isEmpty else { return nil }
     }
 }
 
@@ -46,6 +76,35 @@ public enum PushCategory {
     public static let muteAction = "mute"
     public static let snoozeAction = "snooze"
     public static let openAction = "open"
+
+    /// An approval with one allow and one deny choice: Allow, Deny and Open.
+    public static let approval = "approval"
+    /// An approval with more choices: Choose, which opens the app.
+    public static let approvalChoose = "approval-choose"
+    /// The generic buttons of `approval`: the first allow or deny choice.
+    public static let approvalAllowAction = "approval.allow"
+    public static let approvalDenyAction = "approval.deny"
+    /// Open and Choose…: open the approval's event in the app.
+    public static let approvalOpenAction = "approval.open"
+    public static let approvalOpenChooseAction = "approval.choose"
+    /// A button of an approval's own category ends in the choice id.
+    public static let approvalChoicePrefix = "approval.choice."
+    /// The category the notification service extension registers for one
+    /// approval, with its own labels: `approval:<id>`.
+    public static let approvalCategoryPrefix = "approval:"
+
+    /// The choice id a notification button answers, or nil when the
+    /// button is not an approval's.
+    public static func approvalChoice(action: String, _ info: PushInfo) -> String? {
+        guard let a = info.approval else { return nil }
+        switch action {
+        case approvalAllowAction: return a.allow.first?.id
+        case approvalDenyAction: return a.deny.first?.id
+        default:
+            guard action.hasPrefix(approvalChoicePrefix) else { return nil }
+            return String(action.dropFirst(approvalChoicePrefix.count))
+        }
+    }
 
     /// How long Mute lasts, as the server reads it.
     public static let muteFor = "1h"

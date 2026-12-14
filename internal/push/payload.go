@@ -251,14 +251,48 @@ type Heraldo struct {
 	// body was cut to fit, or the alert shows the summary of a longer body.
 	// The extension fetches the event by id for the rest.
 	Truncated bool `json:"truncated,omitempty"`
+	// Approval is set on an event that asks an approval: its id and its
+	// choices, so a device can show and answer them without a fetch.
+	Approval *PushApproval `json:"approval,omitempty"`
+}
+
+// PushApproval is an approval's id and choices in a push.
+type PushApproval struct {
+	ID    string       `json:"id"`
+	Allow []PushChoice `json:"allow"`
+	Deny  []PushChoice `json:"deny"`
+}
+
+// PushChoice is one choice of an approval: its id and button label.
+type PushChoice struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }
 
 // Categories the app registers: incident has Ack, Mute 1 h and Open; event
-// has Mute 1 h and Open.
+// has Mute 1 h and Open. approval, for an approval with one allow and one
+// deny choice, has Allow, Deny and Open; approval-choose, for one with
+// more, has Choose, which opens the app. On iOS the notification service
+// extension replaces either with a category of the approval's own labels.
 const (
-	CategoryIncident = "incident"
-	CategoryEvent    = "event"
+	CategoryIncident       = "incident"
+	CategoryEvent          = "event"
+	CategoryApproval       = "approval"
+	CategoryApprovalChoose = "approval-choose"
 )
+
+// pushChoices are an approval's choices in a push.
+func pushChoices(cs []api.ApprovalChoice) []PushChoice {
+	out := make([]PushChoice, 0, len(cs))
+	for _, c := range cs {
+		id := ""
+		if c.Id != nil {
+			id = *c.Id
+		}
+		out = append(out, PushChoice{ID: id, Label: c.Label})
+	}
+	return out
+}
 
 // Headers are the APNs request headers that depend on the event.
 type Headers struct {
@@ -329,6 +363,15 @@ func Build(ev *api.Event, d Decision, x Extra) ([]byte, Headers, error) {
 	}
 	if ev.Kind == api.KindIncident && (ev.Action == nil || *ev.Action == api.EventActionOpen || *ev.Action == api.EventActionUpdate) {
 		p.APS.Category = CategoryIncident
+	}
+	// Only the asking event stores the approval; its outcome event gets it
+	// at read time, so its push keeps the event category.
+	if a := ev.Approval; a != nil && a.State == api.ApprovalStatePending {
+		p.APS.Category = CategoryApprovalChoose
+		if len(a.Allow) == 1 && len(a.Deny) == 1 {
+			p.APS.Category = CategoryApproval
+		}
+		p.Heraldo.Approval = &PushApproval{ID: a.Id, Allow: pushChoices(a.Allow), Deny: pushChoices(a.Deny)}
 	}
 	if ev.Key != nil {
 		p.Heraldo.Key = *ev.Key

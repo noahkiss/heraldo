@@ -41,10 +41,13 @@ public struct Event: Codable, Hashable, Identifiable, Sendable {
     public var checkin: Checkin?
     /// On an incident event: the incident as it stood after the event.
     public var incident: IncidentInfo?
+    /// On an event that asked an approval or recorded its outcome: the
+    /// approval, as it stood when the event was read.
+    public var approval: Approval?
 
     enum CodingKeys: String, CodingKey {
         case id, cursor, ts, source, kind, key, action, host, title, summary, body, level, thread, project
-        case url, image, icon, tags, actions, hold, deliver, delivery, why, checkin, incident, attachments
+        case url, image, icon, tags, actions, hold, deliver, delivery, why, checkin, incident, attachments, approval
         case receivedAt = "received_at"
         case attachmentInfo = "attachment_info"
     }

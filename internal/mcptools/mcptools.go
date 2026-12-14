@@ -8,6 +8,7 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -58,6 +59,8 @@ type API interface {
 	Ask(ctx context.Context, in api.AskInput) (api.AskAnswer, error)
 	Delivery(ctx context.Context) (api.DeliverySettingList, error)
 	Sources(ctx context.Context) ([]api.Source, error)
+	CreateApproval(ctx context.Context, in api.ApprovalInput) (api.Approval, bool, error)
+	WaitApproval(ctx context.Context, id string, wait time.Duration) (api.Approval, error)
 }
 
 var _ API = (*client.Client)(nil)
@@ -92,6 +95,10 @@ type Options struct {
 	// Version is this program's version.
 	Version string
 	Logger  *slog.Logger
+	// MaxApprovalWait caps wait_s on the approval tools. Zero means
+	// DefaultMaxApprovalWait. Over HTTP it must stay inside the server's
+	// write timeout.
+	MaxApprovalWait time.Duration
 }
 
 type tools struct {
@@ -126,6 +133,7 @@ func New(o Options) *mcp.Server {
 	t.addGuidanceRead(s)
 	t.addLLMStatus(s)
 	t.addAsk(s)
+	t.addApprovalRead(s)
 	if o.Write {
 		t.addIncidentAct(s)
 		t.addCheckinUpdate(s)
@@ -134,6 +142,7 @@ func New(o Options) *mcp.Server {
 		t.addHoldAct(s)
 		t.addViewsWrite(s)
 		t.addGuidanceWrite(s)
+		t.addApprovalRequest(s)
 	}
 	if o.Admin {
 		t.addSettingsWrite(s)
@@ -143,8 +152,8 @@ func New(o Options) *mcp.Server {
 
 // ReadTools, WriteTools and AdminTools name the tools New registers.
 var (
-	ReadTools  = []string{"overview", "events_search", "event_read", "checkin_read", "activity_read", "settings_read", "attachment_read", "hold_read", "views_read", "delivery_read", "digest_preview", "guidance_read", "llm_status", "ask"}
-	WriteTools = []string{"incident_act", "checkin_update", "mute", "send", "hold_act", "views_write", "guidance_write"}
+	ReadTools  = []string{"overview", "events_search", "event_read", "checkin_read", "activity_read", "settings_read", "attachment_read", "hold_read", "views_read", "delivery_read", "digest_preview", "guidance_read", "llm_status", "ask", "approval_read"}
+	WriteTools = []string{"incident_act", "checkin_update", "mute", "send", "hold_act", "views_write", "guidance_write", "approval_request"}
 	AdminTools = []string{"settings_write"}
 )
 
@@ -152,7 +161,7 @@ const instructionsRead = `heraldo is the owner's notification hub. Every alert, 
 
 Start with overview: it shows unread events, open incidents, checks that are down, running Live Activities and mutes. Use events_search for history and search, then event_read for one event's full text and its attachments, and attachment_read for one attached file.`
 
-const instructionsWrite = `Writes reach the owner's devices. Act on incidents, checks and mutes when the owner asks, or when you fixed the cause and say so in the note. send pushes a notification: use level passive for routine news, active when the owner should look, time-sensitive only when they must act now. Set dedup on every send so a retry stores nothing twice.`
+const instructionsWrite = `Writes reach the owner's devices. Act on incidents, checks and mutes when the owner asks, or when you fixed the cause and say so in the note. send pushes a notification: use level passive for routine news, active when the owner should look, time-sensitive only when they must act now. Set dedup on every send so a retry stores nothing twice. To get the owner's yes before an action, use approval_request and act only when it returns allowed=true.`
 
 const instructionsIDs = `Event ids are ULIDs. Incident and progress events share a key; events_search key=<key> gives one incident's or one job's history. A check's incident key is checkin:<slug>.`
 
