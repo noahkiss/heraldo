@@ -29,7 +29,7 @@ struct MacRootView: View {
         .toolbar { toolbar }
         .frame(minWidth: 820, minHeight: 480)
         .heraldoLinks()
-        .task(id: state.feed?.searchKey) {
+        .task(id: state.feed?.searchKey(model)) {
             // Debounce typing; a filter change searches at once too.
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }

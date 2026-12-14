@@ -52,11 +52,12 @@ final class InboxFeed {
     }
 
     /// The hidden filter for a server search: filed events stay out of
-    /// every list but Filed. A view keeps its own hidden filter, unless
-    /// Filed is on.
-    var hiddenFilter: EventQuery.Hidden? {
+    /// every list but Filed. A view keeps its own hidden filter; a view
+    /// without one leaves filed events out too.
+    func hiddenFilter(_ model: AppModel) -> EventQuery.Hidden {
         if filed { return .only }
-        return viewID == nil ? .exclude : nil
+        guard let viewID else { return .exclude }
+        return model.views.first { $0.id == viewID }?.filter.appHidden ?? .exclude
     }
 
     /// Routine events stay out of the plain list: a check's pings live in
@@ -72,9 +73,10 @@ final class InboxFeed {
     }
 
     /// Changes whenever the list must be fetched again: the debounce key.
-    var searchKey: SearchKey {
+    /// It holds the hidden filter, which a view's filter loaded late changes.
+    func searchKey(_ model: AppModel) -> SearchKey {
         SearchKey(query: query, kind: kind, source: source, hold: hold, project: project, showRoutine: showRoutine,
-                  filed: filed, viewID: viewID)
+                  filed: filed, viewID: viewID, hidden: hiddenFilter(model))
     }
 
     func clearMenuFilters() {
@@ -97,7 +99,7 @@ final class InboxFeed {
         do {
             let page = try await sync.search(q: q.isEmpty ? nil : q, kind: kind, source: source, hold: hold,
                                              project: project, routine: routineFilter, view: viewID,
-                                             hidden: hiddenFilter)
+                                             hidden: hiddenFilter(model))
             results = page.events
             resultsCursor = page.fetchedCount < sync.pageSize ? nil : page.nextCursor
             viewUnsupported = false
@@ -119,7 +121,7 @@ final class InboxFeed {
             do {
                 let page = try await sync.search(q: q.isEmpty ? nil : q, kind: kind, source: source, hold: hold,
                                                  project: project, routine: routineFilter, view: viewID,
-                                                 hidden: hiddenFilter, before: before)
+                                                 hidden: hiddenFilter(model), before: before)
                 results = (results ?? []) + page.events
                 resultsCursor = page.fetchedCount < sync.pageSize ? nil : page.nextCursor
             } catch {
@@ -139,6 +141,7 @@ final class InboxFeed {
         var showRoutine: Bool
         var filed: Bool
         var viewID: String?
+        var hidden: EventQuery.Hidden
     }
 
     /// The filter set here, over the chosen view's: the filter "Save as

@@ -500,7 +500,8 @@ app group.
   current filter under a name (write token), and on iOS a View picker that
   scopes the list to a view. On the Mac, the sidebar lists the views under
   Projects; selecting one scopes the list, and its context menu has Delete.
-  A view with a bundle folds a burst of its pushes into one notification
+  A view whose filter has no `hidden` field leaves filed events out in the
+  apps, as the Inbox does. A view with a bundle folds a burst of its pushes into one notification
   ([docs/api.md](docs/api.md), "Saved views").
 - **Ask**: while the server's assistant takes questions (`llm.chat` on), the
   Inbox, a saved view (the Mac toolbar) and an incident's detail get an Ask

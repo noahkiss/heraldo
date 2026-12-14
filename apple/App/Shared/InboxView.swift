@@ -22,7 +22,7 @@ struct InboxView: View {
                 .navigationDestination(for: Event.self) { EventDetailView(event: $0) }
                 .searchable(text: $feed.query, prompt: "Search title and body")
                 .onSubmit(of: .search) { Task { await feed.search(model) } }
-                .task(id: feed.searchKey) {
+                .task(id: feed.searchKey(model)) {
                     // Debounce typing; a filter change searches at once too.
                     try? await Task.sleep(for: .milliseconds(350))
                     guard !Task.isCancelled else { return }
