@@ -76,6 +76,11 @@ public struct ViewFilter: Codable, Hashable, Sendable {
 
     /// No field is set.
     public var isEmpty: Bool { self == ViewFilter() }
+
+    /// The hidden filter the apps send with this view: its own, or
+    /// `exclude` when it sets none, so filed events stay out of a view
+    /// saved without the field.
+    public var appHidden: EventQuery.Hidden { hidden ?? .exclude }
 }
 
 extension EventQuery.Routine: Codable {}

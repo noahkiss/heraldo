@@ -440,7 +440,7 @@ app group.
   filter menu, or a kind filter of their kind, asks the server for them. The
   filters you choose are saved and synced (see "Display"). Events a delivery
   setting filed for the digest or dropped stay out too (`hidden=exclude`);
-  Filed in the filter menu lists only them, from the server, uncached. Each row shows its project. A swipe marks events read up to that one; the
+  Filed, beside Inbox at the top of the list, lists only them, from the server, uncached. Each row shows its project. A swipe marks events read up to that one; the
   menu marks all read. Both move the shared `inbox` cursor, so the CLI and the
   app share one unread state. The Inbox count is the cursor's `unread`; the icon badge is its `badge`.
 - **Incidents**: open incidents first, then acknowledged ones, from
@@ -500,7 +500,8 @@ app group.
   current filter under a name (write token), and on iOS a View picker that
   scopes the list to a view. On the Mac, the sidebar lists the views under
   Projects; selecting one scopes the list, and its context menu has Delete.
-  A view with a bundle folds a burst of its pushes into one notification
+  A view whose filter has no `hidden` field leaves filed events out in the
+  apps, as the Inbox does. A view with a bundle folds a burst of its pushes into one notification
   ([docs/api.md](docs/api.md), "Saved views").
 - **Ask**: while the server's assistant takes questions (`llm.chat` on), the
   Inbox, a saved view (the Mac toolbar) and an incident's detail get an Ask

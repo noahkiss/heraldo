@@ -256,6 +256,12 @@ final class DeliveryTests: XCTestCase {
         XCTAssertEqual(String(decoding: try JSON.encoder.encode(f), as: UTF8.self), #"{"hidden":"only"}"#)
     }
 
+    func testAppHiddenDefaultsToExclude() {
+        XCTAssertEqual(ViewFilter().appHidden, .exclude)
+        XCTAssertEqual(ViewFilter(hidden: .exclude).appHidden, .exclude)
+        XCTAssertEqual(ViewFilter(hidden: .only).appHidden, .only)
+    }
+
     func testWidgetSnapshotLeavesHiddenEventsOut() {
         var shown = Event(id: "shown", source: "s", kind: "message", title: "Shown")
         shown.project = "home"

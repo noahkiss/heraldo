@@ -40,8 +40,11 @@ final class InboxFeed {
             || showRoutine || filed
     }
 
+    /// Whether a filter other than the project and Filed is set.
+    var hasFilterBesidesFiled: Bool { kind != nil || source != nil || hold != nil || showRoutine }
+
     /// Whether a filter other than the project is set.
-    var hasMenuFilter: Bool { kind != nil || source != nil || hold != nil || showRoutine || filed }
+    var hasMenuFilter: Bool { hasFilterBesidesFiled || filed }
 
     /// The routine filter for a server search: routine events stay out
     /// unless they are asked for, by the toggle or by the kind.
@@ -52,11 +55,12 @@ final class InboxFeed {
     }
 
     /// The hidden filter for a server search: filed events stay out of
-    /// every list but Filed. A view keeps its own hidden filter, unless
-    /// Filed is on.
-    var hiddenFilter: EventQuery.Hidden? {
+    /// every list but Filed. A view keeps its own hidden filter; a view
+    /// without one leaves filed events out too.
+    func hiddenFilter(_ model: AppModel) -> EventQuery.Hidden {
         if filed { return .only }
-        return viewID == nil ? .exclude : nil
+        guard let viewID else { return .exclude }
+        return model.views.first { $0.id == viewID }?.filter.appHidden ?? .exclude
     }
 
     /// Routine events stay out of the plain list: a check's pings live in
@@ -72,9 +76,10 @@ final class InboxFeed {
     }
 
     /// Changes whenever the list must be fetched again: the debounce key.
-    var searchKey: SearchKey {
+    /// It holds the hidden filter, which a view's filter loaded late changes.
+    func searchKey(_ model: AppModel) -> SearchKey {
         SearchKey(query: query, kind: kind, source: source, hold: hold, project: project, showRoutine: showRoutine,
-                  filed: filed, viewID: viewID)
+                  filed: filed, viewID: viewID, hidden: hiddenFilter(model))
     }
 
     func clearMenuFilters() {
@@ -97,7 +102,7 @@ final class InboxFeed {
         do {
             let page = try await sync.search(q: q.isEmpty ? nil : q, kind: kind, source: source, hold: hold,
                                              project: project, routine: routineFilter, view: viewID,
-                                             hidden: hiddenFilter)
+                                             hidden: hiddenFilter(model))
             results = page.events
             resultsCursor = page.fetchedCount < sync.pageSize ? nil : page.nextCursor
             viewUnsupported = false
@@ -119,7 +124,7 @@ final class InboxFeed {
             do {
                 let page = try await sync.search(q: q.isEmpty ? nil : q, kind: kind, source: source, hold: hold,
                                                  project: project, routine: routineFilter, view: viewID,
-                                                 hidden: hiddenFilter, before: before)
+                                                 hidden: hiddenFilter(model), before: before)
                 results = (results ?? []) + page.events
                 resultsCursor = page.fetchedCount < sync.pageSize ? nil : page.nextCursor
             } catch {
@@ -139,6 +144,7 @@ final class InboxFeed {
         var showRoutine: Bool
         var filed: Bool
         var viewID: String?
+        var hidden: EventQuery.Hidden
     }
 
     /// The filter set here, over the chosen view's: the filter "Save as
@@ -182,9 +188,15 @@ struct InboxFilterMenu: View {
         })
     }
 
-    /// The filled icon: a filter is set.
+    /// The filled icon: a filter is set. On iOS, Filed has its own
+    /// control above the list, so it does not fill the icon.
     private var filled: Bool {
-        feed.hasMenuFilter || (showsProject && feed.project != nil) || (showsViews && feed.viewID != nil)
+        #if os(iOS)
+        let menuFilter = feed.hasFilterBesidesFiled
+        #else
+        let menuFilter = feed.hasMenuFilter
+        #endif
+        return menuFilter || (showsProject && feed.project != nil) || (showsViews && feed.viewID != nil)
     }
 
     var body: some View {
@@ -217,9 +229,12 @@ struct InboxFilterMenu: View {
                 ForEach(model.cache.holdStates, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
             }
             Toggle("Show routine events", isOn: bind(\.showRoutine))
+            #if os(macOS)
+            // On iOS, Filed is the control above the Inbox list.
             Toggle(isOn: $feed.filed) {
                 Label("Filed", systemImage: "archivebox")
             }
+            #endif
             if model.viewsSupported {
                 Divider()
                 Button("Save as View…") { naming = true }

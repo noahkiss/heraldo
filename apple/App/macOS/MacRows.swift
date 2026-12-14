@@ -78,6 +78,12 @@ struct MacEventRow: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                    } else if let d = event.deliver, d.isHidden {
+                        Label(d.outcome == .drop ? "Dropped" : "Filed for the digest",
+                              systemImage: d.outcome == .drop ? "trash" : "archivebox")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     } else if event.wasHeldBack {
                         Label("Not pushed", systemImage: "bell.slash")
                             .font(.caption)
@@ -119,6 +125,7 @@ struct MacEventRow: View {
         parts.append(event.source)
         if showProject, let p = event.project { parts.append("project \(p)") }
         if event.isAcked { parts.append("acknowledged") }
+        if let d = event.deliver, d.isHidden { parts.append(d.outcome == .drop ? "dropped" : "filed for the digest") }
         if let d = event.date { parts.append(d.formatted(.relative(presentation: .named))) }
         return Text(parts.joined(separator: ", "))
     }
