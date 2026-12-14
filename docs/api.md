@@ -60,7 +60,9 @@ yet. The spec marks it `x-stage: <n>`. Push notifications go out only with
 
 Auth:
 
-- Every call except `/healthz` and `/p/{key}` takes a bearer token. Each
+- Every call except `/healthz`, `/p/{key}` and `/v1/hooks/forgejo` takes a
+  bearer token. `/v1/hooks/forgejo` takes the webhook's signature instead
+  ("Forgejo webhooks"). Each
   token has a scope: `write` (post and send, and the mutes), `read` (list,
   get, state, stream, revisions, the read cursors, devices, the icons and the
   settings), or `admin` (both, and storing and removing icons and settings).
