@@ -95,6 +95,9 @@ type NewEvent struct {
 	// permanent record id use it, so a backfill and live traffic never
 	// store the same record twice.
 	DedupAnyAge bool
+	// Approval, when set, is stored with the event as the approval it
+	// asks, in the same transaction.
+	Approval *NewApproval
 	// imported is set by Import: the event is history, so it never
 	// schedules a re-alert.
 	imported bool
@@ -132,7 +135,11 @@ func (s *Store) Insert(ctx context.Context, ev NewEvent) (Record, bool, error) {
 	if err := tx.Commit(); err != nil {
 		return Record{}, false, err
 	}
-	s.changed(eventDomains(&ev.Typed, first)...)
+	ds := eventDomains(&ev.Typed, first)
+	if ev.Approval != nil {
+		ds = append(ds, DomainApprovals)
+	}
+	s.changed(ds...)
 	return r, true, nil
 }
 
@@ -272,6 +279,11 @@ func insert(ctx context.Context, tx *sql.Tx, ev NewEvent) (Record, bool, error) 
 	if in.Title != nil || in.Summary != nil || in.Body != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO events_fts (rowid, title, summary, body) VALUES (?, ?, ?, ?)`,
 			seq, in.Title, in.Summary, in.Body); err != nil {
+			return Record{}, false, err
+		}
+	}
+	if ev.Approval != nil {
+		if err := insertApproval(ctx, tx, ev.ID, ev.Approval); err != nil {
 			return Record{}, false, err
 		}
 	}

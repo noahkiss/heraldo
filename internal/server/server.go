@@ -216,6 +216,7 @@ func NewServer(o Options) *Server {
 	s.appriseRoutes(mux)
 	s.holdRoutes(mux)
 	s.standbyRoutes(mux)
+	s.approvalRoutes(mux)
 	s.settingsRoutes(mux)
 	s.viewRoutes(mux)
 	s.deliveryRoutes(mux)
@@ -527,6 +528,9 @@ func (s *server) store(w http.ResponseWriter, r *http.Request, in *validate.Inpu
 	recs := []store.Record{rec}
 	err = s.Store.WithAttachments(r.Context(), recs)
 	if err == nil {
+		err = s.Store.WithApprovals(r.Context(), recs)
+	}
+	if err == nil {
 		err = store.WithCursors(recs)
 	}
 	if err != nil {
@@ -574,14 +578,42 @@ func (s *server) ingestPing(ctx context.Context, in *validate.Input) (store.Reco
 // project first, on every path, runs the delivery settings (the deliver
 // stamp), and marks who allowed a critical level (markCritical).
 func (s *server) insert(ctx context.Context, in *validate.Input, hold map[string]any, trusted bool, rule string, ruleLevel api.Level) (store.Record, bool, error) {
+	return s.insertWith(ctx, in, insertOpts{hold: hold, trusted: trusted, rule: rule, ruleLevel: ruleLevel})
+}
+
+// insertOpts are insert's arguments, and two only approvals use.
+type insertOpts struct {
+	hold      map[string]any
+	trusted   bool
+	rule      string
+	ruleLevel api.Level
+	// noDelivery skips the delivery settings: an approval's events are
+	// never filed for the digest or dropped.
+	noDelivery bool
+	// approval is stored with the event, which carries it as approval.
+	approval *store.NewApproval
+}
+
+// insertWith is insert with every option.
+func (s *server) insertWith(ctx context.Context, in *validate.Input, o insertOpts) (store.Record, bool, error) {
+	hold, trusted, rule, ruleLevel := o.hold, o.trusted, o.rule, o.ruleLevel
 	in, _, err := rules.WithProject(s.Rules.Rules(), in, s.Validator)
 	if err != nil {
 		s.Logger.Warn("rules: the project is not valid; stored without it", "err", err)
 	}
-	in, stamp := s.resolveDelivery(ctx, in, rule)
+	var stamp *api.DeliverStamp
+	if !o.noDelivery {
+		in, stamp = s.resolveDelivery(ctx, in, rule)
+	}
 	now := s.Now().UTC()
 	id := ids.New(now)
 	f := in.Fields
+	if o.approval != nil {
+		if in.Typed.Project != nil {
+			o.approval.Spec.Project = *in.Typed.Project
+		}
+		f["approval"] = o.approval.Snapshot(id)
+	}
 	f["id"] = id
 	f["received_at"] = now.Format(time.RFC3339Nano)
 	if _, ok := f["ts"]; !ok {
@@ -600,7 +632,7 @@ func (s *server) insert(ctx context.Context, in *validate.Input, hold map[string
 		}
 	}
 	rec, created, err := s.Store.Insert(ctx, store.NewEvent{
-		ID: id, ReceivedAt: now, Fields: f, Typed: in.Typed, DedupAnyAge: trusted,
+		ID: id, ReceivedAt: now, Fields: f, Typed: in.Typed, DedupAnyAge: trusted, Approval: o.approval,
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrUnknownAttachment) {
@@ -685,6 +717,9 @@ func (s *server) getEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			err = s.Store.WithAttachments(r.Context(), recs)
+		}
+		if err == nil {
+			err = s.Store.WithApprovals(r.Context(), recs)
 		}
 		if err == nil {
 			err = store.WithCursors(recs)
@@ -807,6 +842,9 @@ func (s *server) listEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = s.Store.WithAttachments(r.Context(), recs)
+	}
+	if err == nil {
+		err = s.Store.WithApprovals(r.Context(), recs)
 	}
 	if err == nil {
 		err = store.WithCursors(recs)

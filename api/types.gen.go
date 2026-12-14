@@ -117,6 +117,45 @@ func (e ActivityInstanceState) Valid() bool {
 	}
 }
 
+// Defines values for ApprovalState.
+const (
+	ApprovalStateAnswered ApprovalState = "answered"
+	ApprovalStateExpired  ApprovalState = "expired"
+	ApprovalStatePending  ApprovalState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalState enum.
+func (e ApprovalState) Valid() bool {
+	switch e {
+	case ApprovalStateAnswered:
+		return true
+	case ApprovalStateExpired:
+		return true
+	case ApprovalStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApprovalAnswerOutcome.
+const (
+	ApprovalAnswerOutcomeAllow ApprovalAnswerOutcome = "allow"
+	ApprovalAnswerOutcomeDeny  ApprovalAnswerOutcome = "deny"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalAnswerOutcome enum.
+func (e ApprovalAnswerOutcome) Valid() bool {
+	switch e {
+	case ApprovalAnswerOutcomeAllow:
+		return true
+	case ApprovalAnswerOutcomeDeny:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AskProposalType.
 const (
 	AskProposalTypeFilter   AskProposalType = "filter"
@@ -1059,6 +1098,27 @@ func (e ListActivitiesParamsAll) Valid() bool {
 	}
 }
 
+// Defines values for ListApprovalsParamsState.
+const (
+	ListApprovalsParamsStateAnswered ListApprovalsParamsState = "answered"
+	ListApprovalsParamsStateExpired  ListApprovalsParamsState = "expired"
+	ListApprovalsParamsStatePending  ListApprovalsParamsState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the ListApprovalsParamsState enum.
+func (e ListApprovalsParamsState) Valid() bool {
+	switch e {
+	case ListApprovalsParamsStateAnswered:
+		return true
+	case ListApprovalsParamsStateExpired:
+		return true
+	case ListApprovalsParamsStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListEventsParamsOrder.
 const (
 	ListEventsParamsOrderAsc  ListEventsParamsOrder = "asc"
@@ -1337,6 +1397,125 @@ type AppriseNotify struct {
 	// Type Apprise's type (info, success, warning, failure), kept in details.notify.type.
 	Type *string `json:"type,omitempty"`
 	Url  *string `json:"url,omitempty"`
+}
+
+// Approval A question a sender asked the owner, with allow and deny choices, and its state. On an event, the server keeps it live: a read returns the state now, not the state when the event was stored.
+type Approval struct {
+	Allow []ApprovalChoice `json:"allow"`
+
+	// Answer The answer an approval got: from the owner, or its on_timeout choice when it expired.
+	Answer    *ApprovalAnswer  `json:"answer,omitempty"`
+	CreatedAt time.Time        `json:"created_at"`
+	Deny      []ApprovalChoice `json:"deny"`
+
+	// EventId The event that asked: it carries the title, body and buttons.
+	EventId string `json:"event_id"`
+
+	// ExpiresAt When the approval expires. Missing when it never does.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Id apr_ and a ULID.
+	Id string `json:"id"`
+
+	// OnTimeout The choice that answers at expiry. Missing: it expires with no answer.
+	OnTimeout *string `json:"on_timeout,omitempty"`
+
+	// OutcomeEventId The passive event that recorded the answer or the expiry, once stored.
+	OutcomeEventId *string `json:"outcome_event_id,omitempty"`
+	Project        *string `json:"project,omitempty"`
+	Source         string  `json:"source"`
+
+	// State pending: no answer yet. answered: the owner answered. expired: the timeout passed; answer is set when on_timeout named a choice.
+	State ApprovalState `json:"state"`
+	Title string        `json:"title"`
+}
+
+// ApprovalState pending: no answer yet. answered: the owner answered. expired: the timeout passed; answer is set when on_timeout named a choice.
+type ApprovalState string
+
+// ApprovalAnswer The answer an approval got: from the owner, or its on_timeout choice when it expired.
+type ApprovalAnswer struct {
+	// At When the answer was given, RFC 3339.
+	At time.Time `json:"at"`
+
+	// By The name of the token that answered, or timeout for an on_timeout choice.
+	By string `json:"by"`
+
+	// Choice The id of the choice.
+	Choice string `json:"choice"`
+
+	// Label The choice's label.
+	Label string `json:"label"`
+
+	// Note The owner's note, when they gave one.
+	Note *string `json:"note,omitempty"`
+
+	// Outcome Whether the choice is one of allow or of deny.
+	Outcome ApprovalAnswerOutcome `json:"outcome"`
+}
+
+// ApprovalAnswerOutcome Whether the choice is one of allow or of deny.
+type ApprovalAnswerOutcome string
+
+// ApprovalAnswerInput defines model for ApprovalAnswerInput.
+type ApprovalAnswerInput struct {
+	// Choice The id of an allow or deny choice.
+	Choice string `json:"choice"`
+
+	// Note A note for the sender.
+	Note *string `json:"note,omitempty"`
+}
+
+// ApprovalChoice One answer the owner may give to an approval: a button.
+type ApprovalChoice struct {
+	// Id The choice's id, unique within the approval: what the answer names. Default: allow and deny for the first choice of each side, then allow-2, deny-2 and so on.
+	Id *string `json:"id,omitempty"`
+
+	// Label The button's label, such as Approve or Reject.
+	Label string `json:"label"`
+}
+
+// ApprovalInput A question for the owner. docs/api.md, "Approvals".
+type ApprovalInput struct {
+	// Allow The yes-style choices, shown as normal buttons.
+	Allow []ApprovalChoice `json:"allow"`
+
+	// Body Markdown, shown in full in the apps.
+	Body *string `json:"body,omitempty"`
+
+	// Dedup Idempotency id, as on an event. A repeat within 24 hours returns the first approval.
+	Dedup *string `json:"dedup,omitempty"`
+
+	// Deny The no-style choices, shown as destructive buttons. Default one, Deny.
+	Deny *[]ApprovalChoice `json:"deny,omitempty"`
+	Host *string           `json:"host,omitempty"`
+
+	// Level Interruption level. Maps to the APNs interruption-level. Without the critical-alerts entitlement, the server sends critical as time-sensitive and records the downgrade in delivery.
+	Level *Level `json:"level,omitempty"`
+
+	// OnTimeout The id of the choice that answers at expiry. Needs timeout_s. Default none, so it expires with no answer.
+	OnTimeout *string `json:"on_timeout,omitempty"`
+	Project   *string `json:"project,omitempty"`
+
+	// Source The sender, as on an event.
+	Source string `json:"source"`
+
+	// Summary The one-line push text.
+	Summary *string `json:"summary,omitempty"`
+
+	// TimeoutS Seconds until the approval expires. Default none.
+	TimeoutS *int `json:"timeout_s,omitempty"`
+
+	// Title The question, such as "Deploy web-1?".
+	Title string `json:"title"`
+
+	// Url A link the event carries, such as the diff to approve.
+	Url *string `json:"url,omitempty"`
+}
+
+// ApprovalList defines model for ApprovalList.
+type ApprovalList struct {
+	Approvals []Approval `json:"approvals"`
 }
 
 // AskAnswer defines model for AskAnswer.
@@ -2070,13 +2249,16 @@ type Error struct {
 	Error string `json:"error"`
 }
 
-// Event One stored heraldo event, as the read API returns it: the sender's fields plus the server-owned fields id, received_at, cursor, hold, deliver, delivery, why, attachment_info and, on an incident, incident.
+// Event One stored heraldo event, as the read API returns it: the sender's fields plus the server-owned fields id, received_at, cursor, hold, deliver, delivery, why, attachment_info, on an incident incident, and on an approval's events approval.
 type Event struct {
 	// Action Step within a kind. incident: open, update, ack, resolve. progress: start, update, end. checkin: start, success, fail, log. status: set, clear (required; set needs content). message and digest take none.
 	Action *EventAction `json:"action,omitempty"`
 
 	// Actions Buttons on the notification.
 	Actions *[]Action `json:"actions,omitempty"`
+
+	// Approval A question a sender asked the owner, with allow and deny choices, and its state. On an event, the server keeps it live: a read returns the state now, not the state when the event was stored.
+	Approval *Approval `json:"approval,omitempty"`
 
 	// AttachmentInfo On an event with attachments: each attachment's id, type and size, in the order of attachments. An id the server no longer holds is left out.
 	AttachmentInfo *[]AttachmentInfo `json:"attachment_info,omitempty"`
@@ -2202,7 +2384,7 @@ type EventIncidentState string
 // EventAction Step within a kind. incident: open, update, ack, resolve. progress: start, update, end. checkin: start, success, fail, log. status: set, clear (required; set needs content). message and digest take none.
 type EventAction string
 
-// EventInput One heraldo event as a sender posts it, envelope v1. The kind field picks the meaning of key and action. An input without kind is untyped: the server's ingest rules may type it, and it is stored as kind message when no rule matches. An explicit kind, message included, is final. The server owns id, received_at, cursor, hold, deliver, delivery, why, attachment_info and incident: an input that sets any of them is rejected. The stored form, with those fields, is $defs/Event.
+// EventInput One heraldo event as a sender posts it, envelope v1. The kind field picks the meaning of key and action. An input without kind is untyped: the server's ingest rules may type it, and it is stored as kind message when no rule matches. An explicit kind, message included, is final. The server owns id, received_at, cursor, hold, deliver, delivery, why, attachment_info, incident and approval: an input that sets any of them is rejected. The stored form, with those fields, is $defs/Event.
 type EventInput struct {
 	// Action Step within a kind. incident: open, update, ack, resolve. progress: start, update, end. checkin: start, success, fail, log. status: set, clear (required; set needs content). message and digest take none.
 	Action *EventAction `json:"action,omitempty"`
@@ -2726,9 +2908,10 @@ type PushTrace struct {
 // /v1/checkins; projects: GET /v1/projects; views: GET /v1/views; held: the
 // held entries; activities: GET /v1/activities; llm: GET /v1/llm/status; mutes:
 // GET /v1/mutes; settings: GET /v1/settings; delivery: GET /v1/delivery and GET
-// /v1/sources. A later server may add domains.
+// /v1/sources; approvals: GET /v1/approvals. A later server may add domains.
 type RevisionVector struct {
 	Activities int64 `json:"activities"`
+	Approvals  int64 `json:"approvals"`
 	Checks     int64 `json:"checks"`
 	Cursor     int64 `json:"cursor"`
 	Delivery   int64 `json:"delivery"`
@@ -2752,7 +2935,7 @@ type Revisions struct {
 	// /v1/checkins; projects: GET /v1/projects; views: GET /v1/views; held: the
 	// held entries; activities: GET /v1/activities; llm: GET /v1/llm/status; mutes:
 	// GET /v1/mutes; settings: GET /v1/settings; delivery: GET /v1/delivery and GET
-	// /v1/sources. A later server may add domains.
+	// /v1/sources; approvals: GET /v1/approvals. A later server may add domains.
 	Rev RevisionVector `json:"rev"`
 }
 
@@ -3111,13 +3294,13 @@ type StoredSlug = string
 // AppriseSent defines model for AppriseSent.
 type AppriseSent = AppriseAnswer
 
-// Repeat One stored heraldo event, as the read API returns it: the sender's fields plus the server-owned fields id, received_at, cursor, hold, deliver, delivery, why, attachment_info and, on an incident, incident.
+// Repeat One stored heraldo event, as the read API returns it: the sender's fields plus the server-owned fields id, received_at, cursor, hold, deliver, delivery, why, attachment_info, on an incident incident, and on an approval's events approval.
 type Repeat = Event
 
 // SettingConflict defines model for SettingConflict.
 type SettingConflict = SettingError
 
-// Stored One stored heraldo event, as the read API returns it: the sender's fields plus the server-owned fields id, received_at, cursor, hold, deliver, delivery, why, attachment_info and, on an incident, incident.
+// Stored One stored heraldo event, as the read API returns it: the sender's fields plus the server-owned fields id, received_at, cursor, hold, deliver, delivery, why, attachment_info, on an incident incident, and on an approval's events approval.
 type Stored = Event
 
 // NotifyLiveActivityEndParams defines parameters for NotifyLiveActivityEnd.
@@ -3549,6 +3732,23 @@ type ListActivitiesParams struct {
 // ListActivitiesParamsAll defines parameters for ListActivities.
 type ListActivitiesParamsAll int
 
+// ListApprovalsParams defines parameters for ListApprovals.
+type ListApprovalsParams struct {
+	// State Keep approvals in this state.
+	State *ListApprovalsParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Limit At most this many; default 50.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListApprovalsParamsState defines parameters for ListApprovals.
+type ListApprovalsParamsState string
+
+// GetApprovalParams defines parameters for GetApproval.
+type GetApprovalParams struct {
+	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+}
+
 // CreateAttachmentMultipartBody defines parameters for CreateAttachment.
 type CreateAttachmentMultipartBody struct {
 	// File The file's bytes. Its part Content-Type is the type to store.
@@ -3763,6 +3963,12 @@ type PingExitCodeWithLogTextRequestBody = PingExitCodeWithLogTextBody
 
 // ReportInstanceJSONRequestBody defines body for ReportInstance for application/json ContentType.
 type ReportInstanceJSONRequestBody = InstanceReport
+
+// CreateApprovalJSONRequestBody defines body for CreateApproval for application/json ContentType.
+type CreateApprovalJSONRequestBody = ApprovalInput
+
+// AnswerApprovalJSONRequestBody defines body for AnswerApproval for application/json ContentType.
+type AnswerApprovalJSONRequestBody = ApprovalAnswerInput
 
 // AskJSONRequestBody defines body for Ask for application/json ContentType.
 type AskJSONRequestBody = AskInput

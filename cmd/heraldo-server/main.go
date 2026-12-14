@@ -334,6 +334,7 @@ func serve(flags map[string]string, log *slog.Logger) error {
 		go h.RunCheckins(ctx, checkinTick)
 		go h.RunDigest(ctx, server.DigestTick)
 		go h.RunBuildAge(ctx, server.BuildAgeEvery)
+		go h.RunApprovals(ctx, server.ApprovalsEvery)
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,

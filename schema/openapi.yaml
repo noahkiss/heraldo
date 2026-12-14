@@ -27,6 +27,8 @@ tags:
     description: Devices the apps register for push.
   - name: mutes
     description: Hold back pushes for a while. Events are still stored.
+  - name: approvals
+    description: Questions a sender asks the owner, answered from the apps.
   - name: views
     description: Saved views, named event filters every client shares, and their notification bundles.
   - name: icons
@@ -1036,6 +1038,124 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /v1/approvals:
+    get:
+      operationId: listApprovals
+      summary: Approvals, newest first. Needs a read token.
+      tags: [approvals]
+      parameters:
+        - {name: state, in: query, description: Keep approvals in this state., schema: {type: string, enum: [pending, answered, expired]}}
+        - {name: limit, in: query, description: At most this many; default 50., schema: {type: integer, minimum: 1, maximum: 200}}
+      responses:
+        "200":
+          description: The approvals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalList"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createApproval
+      summary: Ask the owner a question with allow and deny choices. Needs a write token.
+      description: |
+        Stores a message the owner sees in the inbox, with the choices as buttons,
+        and pushes it. The owner answers from the apps; read the answer with GET
+        /v1/approvals/{id}?wait=. A repeated dedup answers 200 with the first
+        approval. A standby answers 409. docs/api.md, "Approvals".
+      tags: [approvals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalInput"
+      responses:
+        "201":
+          description: The approval, pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "200":
+          description: A repeated dedup; the first approval, as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /v1/approvals/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getApproval
+      summary: One approval and its answer.
+      description: |
+        A read token reads any approval. A write token reads only the approvals it
+        asked; any other answers 404. wait=<seconds> (up to 120) holds the answer
+        until the approval is no longer pending or the time is up, so a script can
+        block on it; then it answers the approval as it stands.
+      tags: [approvals]
+      parameters:
+        - {name: wait, in: query, schema: {type: integer, minimum: 0, maximum: 120}}
+      responses:
+        "200":
+          description: The approval.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/approvals/{id}/answer:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: answerApproval
+      summary: Answer a pending approval. Needs a write token, not the one that asked.
+      description: |
+        The first answer is final. An approval already answered or expired answers
+        409. The token that asked, and a token with the notify-key or trusted-ingest
+        capability, get 403. A standby answers 409.
+      tags: [approvals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalAnswerInput"
+      responses:
+        "200":
+          description: The approval, answered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /v1/views:
     get:
@@ -3140,8 +3260,8 @@ components:
         /v1/checkins; projects: GET /v1/projects; views: GET /v1/views; held: the
         held entries; activities: GET /v1/activities; llm: GET /v1/llm/status; mutes:
         GET /v1/mutes; settings: GET /v1/settings; delivery: GET /v1/delivery and GET
-        /v1/sources. A later server may add domains.
-      required: [events, cursor, state, checks, projects, views, held, activities, llm, mutes, settings, delivery]
+        /v1/sources; approvals: GET /v1/approvals. A later server may add domains.
+      required: [events, cursor, state, checks, projects, views, held, activities, llm, mutes, settings, delivery, approvals]
       properties:
         events:
           type: integer
@@ -3177,6 +3297,9 @@ components:
           type: integer
           format: int64
         delivery:
+          type: integer
+          format: int64
+        approvals:
           type: integer
           format: int64
     Cursor:
@@ -3637,6 +3760,94 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Mute"
+    ApprovalChoice:
+      $ref: "envelope.v1.schema.json#/$defs/ApprovalChoice"
+    ApprovalAnswer:
+      $ref: "envelope.v1.schema.json#/$defs/ApprovalAnswer"
+    Approval:
+      $ref: "envelope.v1.schema.json#/$defs/Approval"
+    ApprovalInput:
+      type: object
+      description: A question for the owner. docs/api.md, "Approvals".
+      required: [source, title, allow]
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The sender, as on an event.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: The question, such as "Deploy web-1?".
+        summary:
+          type: string
+          maxLength: 178
+          description: The one-line push text.
+        body:
+          type: string
+          maxLength: 262144
+          description: Markdown, shown in full in the apps.
+        allow:
+          type: array
+          minItems: 1
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/ApprovalChoice"
+          description: The yes-style choices, shown as normal buttons.
+        deny:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/ApprovalChoice"
+          description: The no-style choices, shown as destructive buttons. Default one, Deny.
+        timeout_s:
+          type: integer
+          minimum: 30
+          maximum: 604800
+          description: Seconds until the approval expires. Default none.
+        on_timeout:
+          type: string
+          description: The id of the choice that answers at expiry. Needs timeout_s. Default none, so it expires with no answer.
+        level:
+          $ref: "envelope.v1.schema.json#/$defs/Level"
+        host:
+          type: string
+          maxLength: 128
+        project:
+          type: string
+          maxLength: 64
+        url:
+          type: string
+          format: uri
+          description: A link the event carries, such as the diff to approve.
+        dedup:
+          type: string
+          maxLength: 128
+          description: Idempotency id, as on an event. A repeat within 24 hours returns the first approval.
+    ApprovalAnswerInput:
+      type: object
+      required: [choice]
+      additionalProperties: false
+      properties:
+        choice:
+          type: string
+          description: The id of an allow or deny choice.
+        note:
+          type: string
+          maxLength: 1000
+          description: A note for the sender.
+    ApprovalList:
+      type: object
+      required: [approvals]
+      properties:
+        approvals:
+          type: array
+          items:
+            $ref: "#/components/schemas/Approval"
     ViewFilter:
       type: object
       description: A saved view's event filter, as the GET /v1/events parameters of the same names. Every field is optional; filters combine with AND.

@@ -1,0 +1,29 @@
+{
+  "id": "01JBA6Z0000000000000000001",
+  "received_at": "2026-10-26T12:05:00Z",
+  "cursor": "s2",
+  "ts": "2026-10-26T12:05:00Z",
+  "source": "deploy",
+  "kind": "message",
+  "key": "approval:apr_01JBA6Z0000000000000000001",
+  "level": "time-sensitive",
+  "title": "Deploy web-1?",
+  "body": "Release **v2.3.0**: 14 commits since v2.2.4.",
+  "approval": {
+    "id": "apr_01JBA6Z0000000000000000001",
+    "event_id": "01JBA6Z0000000000000000001",
+    "state": "pending",
+    "title": "Deploy web-1?",
+    "source": "deploy",
+    "allow": [
+      {"id": "allow", "label": "Deploy"},
+      {"id": "canary", "label": "Canary only"}
+    ],
+    "deny": [
+      {"id": "deny", "label": "Hold"}
+    ],
+    "created_at": "2026-10-26T12:05:00Z",
+    "expires_at": "2026-10-26T12:35:00Z",
+    "on_timeout": "deny"
+  }
+}

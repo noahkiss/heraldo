@@ -26,12 +26,13 @@ const (
 	DomainMutes      Domain = "mutes"
 	DomainSettings   Domain = "settings"
 	DomainDelivery   Domain = "delivery"
+	DomainApprovals  Domain = "approvals"
 )
 
 // Domains is every domain, in the order GET /v1/revisions lists them.
 var Domains = []Domain{
 	DomainEvents, DomainCursor, DomainState, DomainChecks, DomainProjects, DomainViews,
-	DomainHeld, DomainActivities, DomainLLM, DomainMutes, DomainSettings, DomainDelivery,
+	DomainHeld, DomainActivities, DomainLLM, DomainMutes, DomainSettings, DomainDelivery, DomainApprovals,
 }
 
 // OnChange sets the function every committed write calls with the domains
