@@ -440,7 +440,7 @@ app group.
   filter menu, or a kind filter of their kind, asks the server for them. The
   filters you choose are saved and synced (see "Display"). Events a delivery
   setting filed for the digest or dropped stay out too (`hidden=exclude`);
-  Filed in the filter menu lists only them, from the server, uncached. Each row shows its project. A swipe marks events read up to that one; the
+  Filed, beside Inbox at the top of the list, lists only them, from the server, uncached. Each row shows its project. A swipe marks events read up to that one; the
   menu marks all read. Both move the shared `inbox` cursor, so the CLI and the
   app share one unread state. The Inbox count is the cursor's `unread`; the icon badge is its `badge`.
 - **Incidents**: open incidents first, then acknowledged ones, from

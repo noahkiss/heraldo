@@ -47,6 +47,14 @@ struct InboxView: View {
 
     private var list: some View {
         List {
+            // Filed sits beside the Inbox, not in the filter menu.
+            Picker("List", selection: $feed.filed) {
+                Text("Inbox").tag(false)
+                Text("Filed").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .listRowSeparator(.hidden)
             if let error = model.lastError {
                 Label(error, systemImage: "exclamationmark.icloud")
                     .font(.footnote)

@@ -40,8 +40,11 @@ final class InboxFeed {
             || showRoutine || filed
     }
 
+    /// Whether a filter other than the project and Filed is set.
+    var hasFilterBesidesFiled: Bool { kind != nil || source != nil || hold != nil || showRoutine }
+
     /// Whether a filter other than the project is set.
-    var hasMenuFilter: Bool { kind != nil || source != nil || hold != nil || showRoutine || filed }
+    var hasMenuFilter: Bool { hasFilterBesidesFiled || filed }
 
     /// The routine filter for a server search: routine events stay out
     /// unless they are asked for, by the toggle or by the kind.
@@ -185,9 +188,15 @@ struct InboxFilterMenu: View {
         })
     }
 
-    /// The filled icon: a filter is set.
+    /// The filled icon: a filter is set. On iOS, Filed has its own
+    /// control above the list, so it does not fill the icon.
     private var filled: Bool {
-        feed.hasMenuFilter || (showsProject && feed.project != nil) || (showsViews && feed.viewID != nil)
+        #if os(iOS)
+        let menuFilter = feed.hasFilterBesidesFiled
+        #else
+        let menuFilter = feed.hasMenuFilter
+        #endif
+        return menuFilter || (showsProject && feed.project != nil) || (showsViews && feed.viewID != nil)
     }
 
     var body: some View {
@@ -220,9 +229,12 @@ struct InboxFilterMenu: View {
                 ForEach(model.cache.holdStates, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
             }
             Toggle("Show routine events", isOn: bind(\.showRoutine))
+            #if os(macOS)
+            // On iOS, Filed is the control above the Inbox list.
             Toggle(isOn: $feed.filed) {
                 Label("Filed", systemImage: "archivebox")
             }
+            #endif
             if model.viewsSupported {
                 Divider()
                 Button("Save as View…") { naming = true }
