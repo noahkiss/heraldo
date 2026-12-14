@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -107,6 +108,8 @@ func (e *endpoint) server(t auth.Token, host string) *mcp.Server {
 		API: c, URLHost: host, Version: e.Version, Logger: e.Logger,
 		Source:     "agent:" + t.Name,
 		ConfigHint: "the server's token list sets each token's scope",
+		// A wait must end inside the server's 30 s write timeout.
+		MaxApprovalWait: 20 * time.Second,
 	}
 	switch t.Scope {
 	case auth.ScopeWrite:
