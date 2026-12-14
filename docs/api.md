@@ -41,6 +41,10 @@ yet. The spec marks it `x-stage: <n>`. Push notifications go out only with
 | `GET /v1/activities/{key}` | One activity, with its instances on each device and its timeline. The key may hold slashes. | served |
 | `PUT /v1/activity-instances/{id}` | The app reports an activity's update token, or that it was dismissed or ended. | served |
 | `POST`, `DELETE`, `GET /live-activity/{id}`, `GET /link`, `POST /notify-json/{id}` | Notify! compatibility, for senders written for Notify!. Write token as `?token=`. | served |
+| `POST /v1/approvals` | Asks the owner a question with allow and deny choices (write). Stores and pushes it as a message. See "Approvals". | served |
+| `GET /v1/approvals?state=&limit=` | Approvals, newest first (read). | served |
+| `GET /v1/approvals/{id}?wait=` | One approval and its answer. `wait` holds the call up to 120 seconds for an answer. A write token reads only the approvals it asked. | served |
+| `POST /v1/approvals/{id}/answer` | Answers a pending approval (write, not the token that asked). The first answer is final; a second gets 409. | served |
 | `GET /v1/mutes`, `POST /v1/mutes`, `DELETE /v1/mutes/{id}` | Mutes in force; mute a source, key or project for a while; end a mute. | served |
 | `GET /v1/views`, `POST /v1/views`, `GET`, `PUT`, `DELETE /v1/views/{id}` | Saved views: list (read), save, read one, replace, delete (write). See "Saved views". | served |
 | `GET /v1/delivery`, `POST /v1/delivery`, `GET`, `PUT`, `DELETE /v1/delivery/{id}` | Delivery settings: list and read (read), add, replace, delete (admin). See "Delivery settings". | served |
@@ -106,6 +110,8 @@ Auth:
 - A `read` token with the `standby` capability is a standby's token on its
   primary. It may read the full push tokens and import events (see
   "Standby"). A plain `read` token sees token suffixes only.
+- `GET /v1/approvals/{id}` takes a `write` token too, for the approvals it
+  asked. The token that asked an approval may not answer it ("Approvals").
 - A `write` token with the `critical` capability may send level `critical`.
   From any other token, `admin` included, `critical` is pushed as
   `time-sensitive` (see "Critical alerts"). A level an ingest rule sets needs
@@ -255,6 +261,7 @@ Revisions:
   | `mutes` | `GET /v1/mutes` | a mute made, ended, run out, or a snooze that reminded |
   | `settings` | `GET /v1/settings` | a setting stored or removed |
   | `delivery` | `GET /v1/delivery`, `GET /v1/sources` | a delivery setting added, replaced or deleted; a source first seen or reviewed; the settings |
+  | `approvals` | `GET /v1/approvals` | an approval asked, answered or expired; its outcome event stored |
 
 - Some answers change with time alone: a mute runs out, a flap settles, an
   incident turns stale, a closed hold entry leaves the list. The server looks
@@ -648,13 +655,14 @@ depend on APNs. It runs on its own queue, beside the push pipeline: with
 | `badge` | The `badge` of the `inbox` cursor when the push goes out, by `badge.scope` ("Badge"). With no `inbox` cursor, `attention` counts incidents and checks only, and `pushed` is 0. |
 | `sound` | `sound`, default `default`; none for `passive` or `sound: none`. A `critical` push carries `{critical: 1, name, volume: 1.0}` and always sounds. |
 | `thread-id` | `thread`, else `source` |
-| `category` | `incident` for an incident `open`, `update` or no action; `event` for the rest. The app registers both: `incident` has Ack, Snooze 1 h, Mute 1 h and Open; `event` has Mute 1 h and Open. Mute 1 h on an incident mutes its key; on a check-in, its check's incident key `checkin:<key>`; on any other event, its source. |
+| `category` | `incident` for an incident `open`, `update` or no action; `approval` or `approval-choose` for the event that asks a pending approval ("Approvals"); `event` for the rest. The app registers each: `incident` has Ack, Snooze 1 h, Mute 1 h and Open; `event` has Mute 1 h and Open. Mute 1 h on an incident mutes its key; on a check-in, its check's incident key `checkin:<key>`; on any other event, its source. |
 | `mutable-content` | Always 1, so the notification service extension runs. |
 | `content-available` | 1 on an alert to a device registered with `platform` `macOS`, so a running Mac app gets a callback and syncs. Left out for iOS. |
 | `interruption-level` | The table above. |
 | `relevance-score` | `relevance` |
 | `heraldo.icon` | The registry icon for the event: its `icon` when the registry has that name, else the icon named after its `source`. The extension fetches `GET /v1/icons/{name}` and attaches it as the thumbnail when the event has no `image`. |
 | `heraldo.icon_url` | The event's `icon`, when it is an `https` URL. The extension fetches it without a token. |
+| `heraldo.approval` | On the event that asks a pending approval: `{id, allow, deny}`, each choice `{id, label}`, so a device shows and answers the buttons without a fetch. |
 | `heraldo.truncated` | The alert does not carry the full text: the body was cut, or the alert shows the summary of an event that also has a body. The extension fetches `GET /v1/events/{id}`. |
 
 Headers: `apns-push-type: alert`; `apns-topic` from the device; `apns-collapse-id`
@@ -969,6 +977,107 @@ network is yours, and prefer keys.
 
 `heraldo send` (the CLI) works against `/notify/{key}`: point its notify URL
 there.
+
+## Approvals
+
+An approval is a question a sender asks the owner, like a permissions
+prompt: a title, a markdown body, and buttons. The owner answers from the
+apps; the sender reads the answer, or waits for it.
+
+```sh
+# Ask, with a write token. Answers 201 with the approval, state pending.
+curl -H "Authorization: Bearer $WRITE_TOKEN" -X POST "$HERALDO_URL/v1/approvals" -d '{
+  "source": "deploy", "title": "Deploy web-1?", "body": "14 commits since v2.2.4.",
+  "allow": [{"label": "Deploy"}, {"id": "canary", "label": "Canary only"}],
+  "deny": [{"label": "Hold"}],
+  "timeout_s": 1800, "on_timeout": "deny"}'
+# Wait up to 120 s for the answer; call again to keep waiting.
+curl -H "Authorization: Bearer $WRITE_TOKEN" "$HERALDO_URL/v1/approvals/apr_01J...?wait=120"
+```
+
+`heraldo approve` does both and exits by the answer (README, "CLI"). The MCP
+tools `approval_request` and `approval_read` do the same for agents
+([mcp.md](mcp.md)).
+
+`ApprovalInput`, the body of `POST /v1/approvals`:
+
+| Field | Type and limit | Meaning |
+|---|---|---|
+| `source` | string, 128, required | The sender. |
+| `title` | string, 256, required | The question. |
+| `body`, `summary` | as on an event | The detail, and the one-line push text. |
+| `allow` | 1 to 4 choices, required | The yes-style buttons. |
+| `deny` | 1 or 2 choices | The no-style buttons, shown as destructive. Default one, `Deny`. |
+| `timeout_s` | 30 to 604800 | Seconds until the approval expires. Default: never. |
+| `on_timeout` | a choice id | The choice that answers at expiry. Needs `timeout_s`. Default: none, so it expires unanswered. |
+| `level` | an envelope level | Default `time-sensitive`: a script is blocked until the owner answers. |
+| `host`, `project`, `url`, `dedup` | as on an event | A repeated `dedup` answers 200 with the first approval, so a retry never asks twice. |
+
+A choice is `{id, label}`. `label` is 1 to 40 characters. `id` is 1 to 32 of
+`a-z 0-9 _ -` and unique in the approval; left out, the first allow choice
+is `allow`, the next `allow-2`, and the deny choices `deny`, `deny-2`.
+
+`Approval`, the answer of every call: `id` (`apr_` and a ULID), `event_id`,
+`state` (`pending`, `answered` or `expired`), `title`, `source`, `project`,
+`allow`, `deny`, `created_at`, `expires_at`, `on_timeout`, `answer` and
+`outcome_event_id`. `answer` is `{choice, label, outcome, note, at, by}`:
+`outcome` is `allow` or `deny`, and `by` is the name of the token that
+answered, or `timeout` for an `on_timeout` choice.
+
+Events:
+
+- Asking stores one message with key `approval:<id>` and the server field
+  `approval`, and pushes it. Ingest rules and delivery settings do not apply
+  to it: a delivery setting could file a question for the digest while its
+  sender waits. Mutes, quiet hours and Focus filters still apply to the
+  push; the event is in the inbox either way.
+- An answer or an expiry stores one more message on the same key, level
+  `passive`, titled such as `Deploy: Deploy web-1?`, `Hold (timed out):
+  Deploy web-1?` or `Expired: Deploy web-1?`, with the note as its body.
+  Its push replaces the asking notification on every device ("Push"), so
+  the buttons go away once anyone answered.
+- The stored events never change. A read of either event (`GET /v1/events`,
+  `GET /v1/events/{id}`) returns `approval` as it stands now.
+
+Answering:
+
+- `POST /v1/approvals/{id}/answer` with `{choice, note}` and a write token.
+  `note` is at most 1000 characters. An unknown choice gets 400.
+- The first answer is final. An approval already answered or past its
+  expiry gets 409, even before the expiry sweep ran.
+- The token that asked gets 403, and so does a token with the `notify-key`
+  or `trusted-ingest` capability. A sender cannot approve its own question.
+  So the apps' write token must differ from the token a script or an agent
+  asks with; with one shared token, no one can answer.
+- The server expires approvals every 15 seconds, and at once when a call
+  reads one past its expiry.
+
+Reading:
+
+- `GET /v1/approvals/{id}` takes any token scope: a `read` or `admin` token
+  reads any approval; a `write` token reads only the ones it asked and gets
+  404 for others. So a hook needs only its write token.
+- `wait=<seconds>`, 0 to 120, holds the answer until the approval is no
+  longer pending or the time is up, then answers it as it stands. Wake-ups
+  come with every change, so an answer returns at once. A proxy in front of
+  the server must allow the wait; call again to wait longer.
+- `GET /v1/approvals?state=pending&limit=50` lists approvals, newest first,
+  with a `read` token. The apps keep this list to show the live state of the
+  events they cached.
+
+The apps:
+
+- The push carries the choices (`heraldo.approval`, "Payload"). With one
+  allow and one deny choice its category is `approval`: Allow, Deny and
+  Open. With more, it is `approval-choose`: Choose…, which opens the event.
+- On iOS the notification service extension registers a category of the
+  approval's own buttons, allow choices plain and deny choices destructive,
+  and switches the notification to it. It keeps the newest 24 such
+  categories. When the category does not register in time, the generic one
+  stays.
+- The Mac app has no extension, so a Mac shows the generic buttons.
+- A button answers without opening the app, once the device is unlocked.
+  The event view on iOS and macOS lists every choice with a note field.
 
 ## Hold
 
@@ -1884,7 +1993,9 @@ to the primary; the primary never calls the standby.
    imported event in its database, so a restart sends nothing twice.
 
 The standby refuses delivery setting and source review writes with 409: the
-next round would overwrite them. Upgrade the primary before the standby: an
+next round would overwrite them. It refuses approvals too, asking and
+answering, with 409: an approval lives on the primary, where its sender
+waits for the answer. Upgrade the primary before the standby: an
 event the standby stamped (`deliver`) is refused as not valid by a primary
 from before delivery settings.
 
@@ -1931,7 +2042,7 @@ A script can post to the standby's `POST /v1/events` itself.
 
 - **`EventInput`** is what a sender posts. It is the schema root.
 - **`Event`** is what the read API returns: `$defs/Event` in the schema.
-- The server owns `id`, `received_at`, `cursor`, `hold`, `deliver`, `delivery`, `why`, `attachment_info` and `incident`. An
+- The server owns `id`, `received_at`, `cursor`, `hold`, `deliver`, `delivery`, `why`, `attachment_info`, `incident` and `approval`. An
   input that sets any of them is rejected. `ts` stays the sender's; the server fills it with the
   arrival time when it is missing.
 
@@ -2231,6 +2342,7 @@ that, the check's config lives on the server. See "Check-ins".
 | `why` | One line on the push decision, such as `pushed active to 2 devices`. See "Why it pushed". |
 | `attachment_info` | On an event with `attachments`: `{id, content_type, bytes}` for each, in order. See "Attachments". |
 | `incident` | On an incident event: the incident after this event, `{state, opened_at, resolved_at}`. `state` is `open`, `acked` or `resolved`. In `GET /v1/state` it can also carry `stale: true` (see "Stale incidents"). See "Incidents". |
+| `approval` | On the event that asked an approval, and on its outcome event: the approval as it stands when read, not when stored. See "Approvals". |
 
 ## APNs mapping
 

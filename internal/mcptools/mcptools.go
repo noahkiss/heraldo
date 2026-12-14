@@ -161,7 +161,7 @@ const instructionsRead = `heraldo is the owner's notification hub. Every alert, 
 
 Start with overview: it shows unread events, open incidents, checks that are down, running Live Activities and mutes. Use events_search for history and search, then event_read for one event's full text and its attachments, and attachment_read for one attached file.`
 
-const instructionsWrite = `Writes reach the owner's devices. Act on incidents, checks and mutes when the owner asks, or when you fixed the cause and say so in the note. send pushes a notification: use level passive for routine news, active when the owner should look, time-sensitive only when they must act now. Set dedup on every send so a retry stores nothing twice.`
+const instructionsWrite = `Writes reach the owner's devices. Act on incidents, checks and mutes when the owner asks, or when you fixed the cause and say so in the note. send pushes a notification: use level passive for routine news, active when the owner should look, time-sensitive only when they must act now. Set dedup on every send so a retry stores nothing twice. To get the owner's yes before an action, use approval_request and act only when it returns allowed=true.`
 
 const instructionsIDs = `Event ids are ULIDs. Incident and progress events share a key; events_search key=<key> gives one incident's or one job's history. A check's incident key is checkin:<slug>.`
 
