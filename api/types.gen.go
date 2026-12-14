@@ -1863,10 +1863,11 @@ type DeviceRegistration struct {
 	// AppVersion The app's version and build.
 	AppVersion *string `json:"app_version,omitempty"`
 
-	// BuildDate When the installed build was made. A build older than devices.build_age_days
-	// raises an incident with key build-age:<id>, since a TestFlight build expires 90
-	// days after upload. Left out (an older app, or a build whose number is not a
-	// yyyyMMddHHmm UTC timestamp), the server checks nothing. Servers before 0.12
+	// BuildDate When the installed build was made. On an iOS device, a build older than
+	// devices.build_age_days raises an incident with key build-age:<id>, since a
+	// TestFlight build expires 90 days after upload. Left out (an older app, or a
+	// build whose number is not a yyyyMMddHHmm UTC timestamp), the server checks
+	// nothing. Servers before 0.12
 	// refuse the field with 400.
 	BuildDate *time.Time `json:"build_date,omitempty"`
 

@@ -575,8 +575,8 @@ paths:
         a field left out is cleared.
 
         A permission reported false raises an incident with key
-        device:<id>:<permission>; reported true again, it resolves. A build_date older
-        than devices.build_age_days raises an incident with key build-age:<id>; a newer
+        device:<id>:<permission>; reported true again, it resolves. On an iOS device, a
+        build_date older than devices.build_age_days raises an incident with key build-age:<id>; a newer
         build resolves it.
       tags: [devices]
       requestBody:
@@ -3239,10 +3239,11 @@ components:
           type: string
           format: date-time
           description: |
-            When the installed build was made. A build older than devices.build_age_days
-            raises an incident with key build-age:<id>, since a TestFlight build expires 90
-            days after upload. Left out (an older app, or a build whose number is not a
-            yyyyMMddHHmm UTC timestamp), the server checks nothing. Servers before 0.12
+            When the installed build was made. On an iOS device, a build older than
+            devices.build_age_days raises an incident with key build-age:<id>, since a
+            TestFlight build expires 90 days after upload. Left out (an older app, or a
+            build whose number is not a yyyyMMddHHmm UTC timestamp), the server checks
+            nothing. Servers before 0.12
             refuse the field with 400.
         permissions:
           $ref: "#/components/schemas/Permissions"

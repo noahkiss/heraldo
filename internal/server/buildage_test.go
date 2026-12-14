@@ -11,8 +11,10 @@ import (
 )
 
 // The test clock is 2026-10-27 12:00 UTC.
-func buildBody(date string) []byte {
-	extra := `,"name":"Test phone"`
+func buildBody(date string) []byte { return platformBody("iOS", date) }
+
+func platformBody(platform, date string) []byte {
+	extra := `,"name":"Test phone","platform":"` + platform + `"`
 	if date != "" {
 		extra += `,"build_date":"` + date + `"`
 	}
@@ -117,5 +119,31 @@ func TestBuildAgeStandby(t *testing.T) {
 	e.h.(*Server).s.tickBuildAge(context.Background())
 	if row := incident(t, e, "build-age:"+d.Id); row != nil {
 		t.Fatalf("a standby raised %v", row)
+	}
+}
+
+func TestBuildAgeIOSOnly(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := decode[api.Device](t, e.do(t, http.MethodPost, "/v1/devices", readTok, platformBody("macOS", "2026-01-01T00:00:00Z")))
+	key := "build-age:" + d.Id
+	e.h.(*Server).s.tickBuildAge(ctx)
+	if row := incident(t, e, key); row != nil {
+		t.Fatalf("a macOS device raised %v", row)
+	}
+
+	// An open incident on a device that no longer reports iOS resolves.
+	e.do(t, http.MethodPost, "/v1/devices", readTok, platformBody("iOS", "2026-01-01T00:00:00Z"))
+	if row := incident(t, e, key); row == nil || row["state"] != "open" {
+		t.Fatalf("iOS: %v", row)
+	}
+	e.do(t, http.MethodPost, "/v1/devices", readTok, platformBody("macOS", "2026-01-01T00:00:00Z"))
+	row := incident(t, e, key)
+	if row["state"] != "resolved" {
+		t.Fatalf("after macOS: %v", row)
+	}
+	ev, _ := e.st.Get(ctx, row["last_event"].(string))
+	if !strings.Contains(string(ev.Event), `"title":"Test phone: build age not checked"`) {
+		t.Fatalf("resolve: %s", ev.Event)
 	}
 }

@@ -364,7 +364,7 @@ A TestFlight build expires 90 days after upload. The apps report
 `build_date`, read from the build number (`yyyyMMddHHmm` in UTC, as
 `apple/scripts` sets it), so the server can warn before that.
 
-- An active device whose `build_date` is older than the setting
+- An active device with `platform` `iOS` whose `build_date` is older than the setting
   `devices.build_age_days` (default 75) opens an incident with source
   `heraldo`, key `build-age:<id>` and level `active`, titled such as
   `Phone: app build is 80 days old`. Its summary gives the expiry date.
@@ -375,8 +375,9 @@ A TestFlight build expires 90 days after upload. The apps report
   `devices.build_age_days` set to 0, which turns the check off.
 - A device that never reports `build_date` raises nothing. The apps leave it
   out when the build number is not a timestamp, as in a local Debug build.
-- The check covers every device, Mac included, though only TestFlight builds
-  expire.
+- Only `platform` `iOS` counts: a Developer ID Mac build never expires. A
+  Mac app may send `build_date`; it raises nothing. A device that registers
+  with another platform resolves its open incident.
 - A server before 0.12 refuses `build_date` with 400. The apps then register
   again without it.
 

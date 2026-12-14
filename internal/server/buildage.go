@@ -17,6 +17,10 @@ const BuildAgeEvery = time.Hour
 // buildAgePrefix starts a build-age incident's key: build-age:<device id>.
 const buildAgePrefix = "build-age:"
 
+// buildAgePlatform is the only platform the check covers, as the app
+// reports it in platform.
+const buildAgePlatform = "iOS"
+
 // testFlightLife is how long a TestFlight build lasts after upload.
 const testFlightLife = 90 * 24 * time.Hour
 
@@ -53,8 +57,9 @@ func (s *server) tickBuildAge(ctx context.Context) {
 }
 
 // judgeBuildAge opens or resolves the device's build-age incident to match
-// its state: open while the device is active and its build is older than
-// devices.build_age_days, resolved otherwise. 0 days turns the check off and
+// its state: open while the device is an active iOS device and its build is
+// older than devices.build_age_days, resolved otherwise. Only iOS counts:
+// a TestFlight build expires, a Developer ID Mac build does not. 0 days turns the check off and
 // resolves every open one. A standby raises nothing: the primary owns the
 // incident. It loads the device under the lock, so a tick never judges a
 // build that a registration has just replaced.
@@ -80,7 +85,8 @@ func (s *server) judgeBuildAge(ctx context.Context, id string) {
 	open := state == "open" || state == "acked"
 	days := settings.From[int](s.Settings, "devices.build_age_days")
 	now := s.Now()
-	old := days > 0 && d.Active() && !d.BuildDate.IsZero() &&
+	ios := d.Platform == buildAgePlatform
+	old := days > 0 && ios && d.Active() && !d.BuildDate.IsZero() &&
 		now.Sub(d.BuildDate) > time.Duration(days)*24*time.Hour
 	name := d.Name
 	if name == "" {
@@ -106,7 +112,7 @@ func (s *server) judgeBuildAge(ctx context.Context, id string) {
 		switch {
 		case !d.Active():
 			f["title"] = fmt.Sprintf("%s: device removed", name)
-		case d.BuildDate.IsZero() || days == 0:
+		case !ios || d.BuildDate.IsZero() || days == 0:
 			f["title"] = fmt.Sprintf("%s: build age not checked", name)
 		default:
 			f["title"] = fmt.Sprintf("%s: newer app build installed", name)
