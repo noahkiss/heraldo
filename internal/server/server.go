@@ -111,6 +111,9 @@ type server struct {
 	// hmu guards deadmanActive, the hold's dead-man as the last tick saw it.
 	hmu           sync.Mutex
 	deadmanActive bool
+	// bmu serialises build-age judging, so a registration and a tick never
+	// open the same incident twice.
+	bmu sync.Mutex
 	// digest builds and sends the daily digest.
 	digest *digest.Runner
 	// llm is the LLM client; askTools the chat model's read-only tools.

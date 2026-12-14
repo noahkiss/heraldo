@@ -320,9 +320,9 @@ func serve(flags map[string]string, log *slog.Logger) error {
 	go h.RunTimeChanges(ctx, timeChangeTick)
 	go h.RunDeliveryWatch(ctx)
 	if cfg.Standby {
-		// A standby judges no checks and sends no digest: the primary owns
-		// them, and a standby that ran them would raise a second copy of
-		// every incident and digest.
+		// A standby judges no checks or build ages and sends no digest: the
+		// primary owns them, and a standby that ran them would raise a
+		// second copy of every incident and digest.
 		if pushState != api.HealthPushOn {
 			log.Warn("standby: push is not on; this standby delivers nothing")
 		}
@@ -333,6 +333,7 @@ func serve(flags map[string]string, log *slog.Logger) error {
 	} else {
 		go h.RunCheckins(ctx, checkinTick)
 		go h.RunDigest(ctx, server.DigestTick)
+		go h.RunBuildAge(ctx, server.BuildAgeEvery)
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,

@@ -1,0 +1,17 @@
+{
+  "id": "01JBA8A0A1B2C3D4E5F6G7H8J9",
+  "received_at": "2026-10-27T12:00:00Z",
+  "ts": "2026-10-27T12:00:00Z",
+  "source": "heraldo",
+  "kind": "incident",
+  "key": "build-age:dev_01",
+  "action": "open",
+  "title": "Phone: app build is 80 days old",
+  "summary": "A TestFlight build expires 90 days after upload, around 2026-11-06. Install a newer build on Phone.",
+  "level": "active",
+  "details": { "heraldo": { "device": "dev_01", "build_date": "2026-08-08T12:00:00Z" } },
+  "incident": { "state": "open", "opened_at": "2026-10-27T12:00:00Z" },
+  "delivery": [
+    { "device": "dev_01", "outcome": "sent", "level": "active", "at": "2026-10-27T12:00:01Z" }
+  ]
+}

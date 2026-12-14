@@ -101,7 +101,8 @@ var DefaultRedact = []string{
 	`\b[0-9a-fA-F]{32,}\b`,
 }
 
-// registry is every known key. Every feature is off by default.
+// registry is every known key. Every feature but the build-age check is off
+// by default.
 var registry = []Key{
 	// The LLM. It runs on the primary only and never on a direct push.
 	{Name: "llm.mode", Type: Enum, Default: "off", Enum: []string{"off", "shadow", "advise", "enforce"},
@@ -144,6 +145,10 @@ var registry = []Key{
 		Desc: "Run the delivery settings at ingest, and let them decide the badge."},
 	{Name: "delivery.new_source_level", Type: Enum, Default: "passive", Enum: []string{"passive", "active"},
 		Desc: "The level of a new source's event that carries none, until the source is reviewed."},
+
+	// Devices.
+	{Name: "devices.build_age_days", Type: Int, Default: 75,
+		Desc: "Days after its build date that a device's app build raises an incident; 0 turns the check off."},
 
 	// The morning digest.
 	{Name: "digest.enabled", Type: Bool, Default: false, Desc: "Send a daily digest."},

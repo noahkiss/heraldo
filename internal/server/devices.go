@@ -59,6 +59,10 @@ func deviceJSON(d store.Device) api.Device {
 		return &s
 	}
 	out.Name, out.Platform, out.AppVersion = str(d.Name), str(d.Platform), str(d.AppVersion)
+	if !d.BuildDate.IsZero() {
+		t := d.BuildDate
+		out.BuildDate = &t
+	}
 	if t := d.LiveActivityToken; t != "" {
 		out.LiveActivityTokenSuffix = str(t[max(0, len(t)-8):])
 	}
@@ -108,6 +112,9 @@ func (s *server) readDevice(w http.ResponseWriter, r *http.Request) (store.Devic
 		Platform:    opt("platform", in.Platform, 32),
 		AppVersion:  opt("app_version", in.AppVersion, 64),
 		UpdatedBy:   tokenFrom(r).Name,
+	}
+	if in.BuildDate != nil {
+		d.BuildDate = in.BuildDate.UTC()
 	}
 	if in.LiveActivityToken != nil {
 		if liveToken.MatchString(*in.LiveActivityToken) {
@@ -166,6 +173,7 @@ func (s *server) registerDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.permissionHealth(r.Context(), old, got)
+	s.judgeBuildAge(r.Context(), got)
 	s.liveTokenChanged(old, got)
 	status := http.StatusOK
 	if created {
@@ -185,6 +193,7 @@ func (s *server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.permissionHealth(r.Context(), &old, got)
+	s.judgeBuildAge(r.Context(), got)
 	s.liveTokenChanged(&old, got)
 	writeJSON(w, http.StatusOK, deviceJSON(got))
 }
@@ -198,8 +207,8 @@ func (s *server) liveTokenChanged(old *store.Device, cur store.Device) {
 	s.Live.Enqueue(s.Live.Resync)
 }
 
-// removeDevice retires the device. Its open permission incidents resolve:
-// nobody can turn the permission back on for a device that is gone.
+// removeDevice retires the device. Its open permission and build-age
+// incidents resolve: nobody can fix either on a device that is gone.
 func (s *server) removeDevice(w http.ResponseWriter, r *http.Request) {
 	old, err := s.Store.GetDevice(r.Context(), r.PathValue("id"))
 	if s.deviceErr(w, err) {
@@ -214,6 +223,7 @@ func (s *server) removeDevice(w http.ResponseWriter, r *http.Request) {
 		gone.Alerts, gone.TimeSensitive, gone.LiveActivities, gone.CriticalAlerts = nil, nil, nil, nil
 		s.permissionHealth(r.Context(), &old, gone)
 	}
+	s.judgeBuildAge(r.Context(), got)
 	writeJSON(w, http.StatusOK, deviceJSON(got))
 }
 

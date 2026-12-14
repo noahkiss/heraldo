@@ -180,7 +180,7 @@ With no tokens, the server refuses every call except `/healthz`.
 ### Server settings
 
 Quiet hours, the badge scope and features such as the LLM, the digest, the
-stale sweep and flap grouping are server settings. Every feature is off by default; the badge counts what needs attention.
+stale sweep and flap grouping are server settings. Every feature is off by default, except the warning before a TestFlight build expires; the badge counts what needs attention.
 `GET /v1/settings` and `heraldo settings ls` list every key with its value,
 default and source.
 

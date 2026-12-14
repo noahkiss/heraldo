@@ -22,6 +22,9 @@ type Device struct {
 	Name        string
 	Platform    string
 	AppVersion  string
+	// BuildDate is when the installed build was made; zero when the app
+	// did not report it.
+	BuildDate time.Time
 	// Permission health: nil is unknown.
 	Alerts         *bool
 	TimeSensitive  *bool
@@ -87,17 +90,17 @@ func (d Device) Active() bool { return d.RetiredAt.IsZero() }
 
 const deviceCols = `id, token, environment, topic, name, platform, app_version, alerts, time_sensitive,
 	live_activities, registered_at, updated_at, updated_by, retired_at, retired_reason, live_activity_token,
-	focus_filter, critical_alerts`
+	focus_filter, critical_alerts, build_date`
 
 type scanner interface{ Scan(...any) error }
 
 func scanDevice(r scanner) (Device, error) {
 	var d Device
-	var name, platform, appVersion, retiredAt, retiredReason, laToken, focus sql.NullString
+	var name, platform, appVersion, retiredAt, retiredReason, laToken, focus, build sql.NullString
 	var alerts, ts, la, crit sql.NullBool
 	var registered, updated string
 	if err := r.Scan(&d.ID, &d.Token, &d.Environment, &d.Topic, &name, &platform, &appVersion,
-		&alerts, &ts, &la, &registered, &updated, &d.UpdatedBy, &retiredAt, &retiredReason, &laToken, &focus, &crit); err != nil {
+		&alerts, &ts, &la, &registered, &updated, &d.UpdatedBy, &retiredAt, &retiredReason, &laToken, &focus, &crit, &build); err != nil {
 		return Device{}, err
 	}
 	d.Name, d.Platform, d.AppVersion = name.String, platform.String, appVersion.String
@@ -116,6 +119,9 @@ func scanDevice(r scanner) (Device, error) {
 	if retiredAt.Valid {
 		d.RetiredAt, _ = time.Parse(timeFormat, retiredAt.String)
 	}
+	if build.Valid {
+		d.BuildDate, _ = time.Parse(timeFormat, build.String)
+	}
 	return d, nil
 }
 
@@ -125,6 +131,14 @@ func boolPtr(b sql.NullBool) *bool {
 	}
 	v := b.Bool
 	return &v
+}
+
+// nullTime is t in timeFormat, or NULL for the zero time.
+func nullTime(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t.UTC().Format(timeFormat)
 }
 
 func nullStr(s string) any {
@@ -234,10 +248,10 @@ func (s *Store) UpdateDevice(ctx context.Context, d Device) (Device, Device, err
 func (s *Store) insertDevice(ctx context.Context, tx *sql.Tx, d Device) error {
 	at := s.now().UTC().Format(timeFormat)
 	_, err := tx.ExecContext(ctx, `INSERT INTO devices (`+deviceCols+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`,
 		d.ID, d.Token, d.Environment, d.Topic, nullStr(d.Name), nullStr(d.Platform), nullStr(d.AppVersion),
 		d.Alerts, d.TimeSensitive, d.LiveActivities, at, at, d.UpdatedBy, nullStr(d.LiveActivityToken),
-		focusJSON(d.focusAt(s.now())), d.CriticalAlerts)
+		focusJSON(d.focusAt(s.now())), d.CriticalAlerts, nullTime(d.BuildDate))
 	return err
 }
 
@@ -246,10 +260,10 @@ func (s *Store) updateDevice(ctx context.Context, tx *sql.Tx, d Device) error {
 	_, err := tx.ExecContext(ctx, `UPDATE devices SET token = ?, environment = ?, topic = ?, name = ?,
 		platform = ?, app_version = ?, alerts = ?, time_sensitive = ?, live_activities = ?, updated_at = ?,
 		updated_by = ?, retired_at = NULL, retired_reason = NULL, live_activity_token = ?,
-		focus_filter = CASE WHEN ? THEN ? ELSE focus_filter END, critical_alerts = ? WHERE id = ?`,
+		focus_filter = CASE WHEN ? THEN ? ELSE focus_filter END, critical_alerts = ?, build_date = ? WHERE id = ?`,
 		d.Token, d.Environment, d.Topic, nullStr(d.Name), nullStr(d.Platform), nullStr(d.AppVersion),
 		d.Alerts, d.TimeSensitive, d.LiveActivities, at, d.UpdatedBy, nullStr(d.LiveActivityToken),
-		d.SetFocus, focusJSON(d.focusAt(s.now())), d.CriticalAlerts, d.ID)
+		d.SetFocus, focusJSON(d.focusAt(s.now())), d.CriticalAlerts, nullTime(d.BuildDate), d.ID)
 	return err
 }
 

@@ -80,6 +80,10 @@ func StandbyDeviceJSON(d store.Device) api.StandbyDevice {
 		t := d.RetiredAt
 		out.RetiredAt = &t
 	}
+	if !d.BuildDate.IsZero() {
+		t := d.BuildDate
+		out.BuildDate = &t
+	}
 	return out
 }
 
@@ -103,6 +107,9 @@ func StandbyDevice(d api.StandbyDevice, updatedBy string) store.Device {
 	}
 	if d.RetiredAt != nil {
 		out.RetiredAt = *d.RetiredAt
+	}
+	if d.BuildDate != nil {
+		out.BuildDate = *d.BuildDate
 	}
 	return out
 }

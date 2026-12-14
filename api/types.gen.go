@@ -1810,8 +1810,11 @@ type DeliverySettingList struct {
 // Device defines model for Device.
 type Device struct {
 	// Active The device gets pushes.
-	Active      bool              `json:"active"`
-	AppVersion  *string           `json:"app_version,omitempty"`
+	Active     bool    `json:"active"`
+	AppVersion *string `json:"app_version,omitempty"`
+
+	// BuildDate When the installed build was made, as the app reported it.
+	BuildDate   *time.Time        `json:"build_date,omitempty"`
 	Environment DeviceEnvironment `json:"environment"`
 
 	// FocusFilter The device's Focus filter, as the app's SetFocusFilterIntent reports it. Left out
@@ -1859,6 +1862,13 @@ type DeviceList struct {
 type DeviceRegistration struct {
 	// AppVersion The app's version and build.
 	AppVersion *string `json:"app_version,omitempty"`
+
+	// BuildDate When the installed build was made. A build older than devices.build_age_days
+	// raises an incident with key build-age:<id>, since a TestFlight build expires 90
+	// days after upload. Left out (an older app, or a build whose number is not a
+	// yyyyMMddHHmm UTC timestamp), the server checks nothing. Servers before 0.12
+	// refuse the field with 400.
+	BuildDate *time.Time `json:"build_date,omitempty"`
 
 	// Environment The APNs environment the token belongs to. A development build's token is sandbox; TestFlight and App Store tokens are production.
 	Environment DeviceRegistrationEnvironment `json:"environment"`
@@ -2883,6 +2893,7 @@ type StandbyDelivery struct {
 // StandbyDevice A device as a standby server copies it, with the full tokens.
 type StandbyDevice struct {
 	AppVersion  *string                  `json:"app_version,omitempty"`
+	BuildDate   *time.Time               `json:"build_date,omitempty"`
 	Environment StandbyDeviceEnvironment `json:"environment"`
 
 	// FocusFilter The device's Focus filter, as the app's SetFocusFilterIntent reports it. Left out

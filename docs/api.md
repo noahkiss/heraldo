@@ -288,6 +288,7 @@ token and gives it an id, `dev_` plus a ULID. The app keeps the id.
 | `name` | string, 128 | The device's name. |
 | `platform` | string, 32 | Such as `iOS` or `macOS`. |
 | `app_version` | string, 64 | The app's version and build. |
+| `build_date` | date-time | When the installed build was made ("Build age"). |
 | `permissions` | `{alerts, time_sensitive, live_activities, critical_alerts}`, booleans | Permission health. A field left out is unknown. Only a build with the critical-alerts entitlement reports `critical_alerts`. |
 | `live_activity_token` | hex, 32 to 400 characters | ActivityKit's push-to-start token for the app's Live Activities. |
 | `focus_filter` | `{active, name, projects, break_through}` | The device's Focus filter ("Focus filters"). |
@@ -306,7 +307,7 @@ token and gives it an id, `dev_` plus a ULID. The app keeps the id.
 
 `Device`, the answer: `id`, `environment`, `topic`, `token_suffix` (the last 8
 characters of the token; the server never returns the full token), `name`,
-`platform`, `app_version`, `permissions`, `active`, `registered_at`,
+`platform`, `app_version`, `build_date` when the app reported one, `permissions`, `active`, `registered_at`,
 `updated_at`, `live_activity_token_suffix` when the app reported one, and for
 a retired device `retired_at` and `retired_reason` (`removed`, or the APNs
 reason such as `apns: Unregistered`), and `focus_filter` while one is in
@@ -356,6 +357,28 @@ Permission health:
   device resolves its open permission incidents.
 - `<permission>` is `alerts`, `time_sensitive`, `live_activities` or
   `critical_alerts`.
+
+### Build age
+
+A TestFlight build expires 90 days after upload. The apps report
+`build_date`, read from the build number (`yyyyMMddHHmm` in UTC, as
+`apple/scripts` sets it), so the server can warn before that.
+
+- An active device whose `build_date` is older than the setting
+  `devices.build_age_days` (default 75) opens an incident with source
+  `heraldo`, key `build-age:<id>` and level `active`, titled such as
+  `Phone: app build is 80 days old`. Its summary gives the expiry date.
+- The server checks on each registration and every hour. A standby checks
+  nothing: the primary owns the incident.
+- A registration with a newer build resolves it (level `passive`). So do
+  removing the device, a registration without `build_date`, and
+  `devices.build_age_days` set to 0, which turns the check off.
+- A device that never reports `build_date` raises nothing. The apps leave it
+  out when the build number is not a timestamp, as in a local Debug build.
+- The check covers every device, Mac included, though only TestFlight builds
+  expire.
+- A server before 0.12 refuses `build_date` with 400. The apps then register
+  again without it.
 
 ## Push
 
@@ -1375,7 +1398,7 @@ the inbox and the badge are as if no row existed.
 ## Settings
 
 Server settings switch features on and tune them. Every feature is off by
-default. The registry in `internal/settings` lists the known keys; the server
+default, except the build-age check ("Build age"). The registry in `internal/settings` lists the known keys; the server
 refuses any other key with 404.
 
 One precedence order, highest first:
@@ -1436,6 +1459,7 @@ reaches a log. The text below uses `llm.token`; the others work the same way.
 | `badge.scope` | `attention`, `pushed`, `none` | `"attention"` | What the badge counts: attention (open incidents, down checks, unread time-sensitive and up), pushed (unread that pushed), or none. |
 | `delivery.enabled` | bool | `false` | Run the delivery settings at ingest, and let them decide the badge. |
 | `delivery.new_source_level` | `passive`, `active` | `"passive"` | The level of a new source's event that carries none, until the source is reviewed. |
+| `devices.build_age_days` | int | `75` | Days after its build date that a device's app build raises an incident; 0 turns the check off. |
 | `digest.at` | clock | `"07:30"` | When the digest is sent, HH:MM. |
 | `digest.enabled` | bool | `false` | Send a daily digest. |
 | `digest.prose` | bool | `false` | Lead the digest with a paragraph the LLM writes; needs llm.mode advise or enforce. |
@@ -1860,7 +1884,7 @@ from before delivery settings.
 
 The standby accepts `POST /v1/events`, `GET /v1/send` and the pings from its
 own `write` tokens, types them with its own `HERALDO_RULES`, stores them and
-pushes them. It judges no checks: the primary owns them. It refuses
+pushes them. It judges no checks and no build ages: the primary owns them. It refuses
 `POST /v1/attachments` with 503 (see "Attachments"), so no event it hands
 back names a file the primary lacks. The primary counts an imported event
 that names an unknown attachment as `rejected`.
