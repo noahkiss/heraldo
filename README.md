@@ -354,12 +354,12 @@ Settings come from the environment first, then from an env file:
 |---|---|
 | `HERALDO_URL` | The server root, such as `https://heraldo.example.net` |
 | `HERALDO_TOKEN` | A `read` token |
-| `HERALDO_WRITE_TOKEN` | A `write` token, for `ack`, `resolve`, changing checks and minting ping keys |
+| `HERALDO_WRITE_TOKEN` | A `write` token, for `ack`, `resolve`, `approve`, changing checks and minting ping keys |
 | `HERALDO_ADMIN_TOKEN` | An `admin` token, for `settings set` and `unset`, the `delivery` and `sources review` writes, and the MCP tool `settings_write`. Default: the write token. |
 | `HERALDO_CURSOR` | The read cursor's name. Default: `inbox`, the cursor every client shares. Set another name for a separate cursor. |
 | `HERALDO_SOURCE` | The `source` of `ack`, `resolve` and `approve` events. Default: `heraldo-cli`. |
 | `HERALDO_SEND_URL`, `APPRISE_URL` | `send`'s notify URL; the first one set wins |
-| `HERALDO_PROJECT` | `send`: the project, when `--project` is not given |
+| `HERALDO_PROJECT` | `send` and `approve`: the project, when `--project` is not given |
 | `NOTIFY_EXTRA_JSON` | `send`: extra JSON fields for the payload, such as `"_nonce": "abc"` |
 | `HERALDO_FALLBACK_URL` | `send`: a heraldo server, such as a standby, for when the notify URL fails |
 | `HERALDO_FALLBACK_TOKEN` | `send`: a `write` token for the fallback |

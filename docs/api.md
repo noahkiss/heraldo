@@ -70,7 +70,8 @@ Auth:
 - A `read` token may register, update and remove devices, as it may move the
   read cursors. The apps hold a token pair, like the CLI: a `read` token for
   history, cursors and device registration, and a `write` token for the
-  notification actions (Ack, Snooze 1 h, Mute 1 h) and for sending an event.
+  notification actions (Ack, Snooze 1 h, Mute 1 h), for answering approvals
+  and for sending an event.
 - A missing or unknown token gets 401. A token without the scope gets 403.
 - `GET /v1/send` and the Notify! compatibility paths (`/live-activity/{id}`,
   `/link`, `/notify-json/{id}`) also take the token as a `token` query

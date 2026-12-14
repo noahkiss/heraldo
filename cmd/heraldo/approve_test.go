@@ -35,6 +35,9 @@ func TestApprove(t *testing.T) {
 	}
 	f.env["HERALDO_WRITE_TOKEN"] = writeTok
 	delete(f.env, "HERALDO_TOKEN") // a hook may hold only the write token
+	if r := f.run("approve", "-h"); r.code != 2 {
+		t.Fatalf("help: %+v", r)
+	}
 	if r := f.run("approve"); r.code != 2 {
 		t.Fatalf("no title: %+v", r)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -46,6 +47,10 @@ func (a *app) approve(ctx context.Context, args []string) error {
 	dedup := fs.String("dedup", "", "an idempotency id: a retry with it waits on the first approval")
 	asJSON := fs.Bool("json", false, "print the approval as JSON instead of the choice id")
 	pos, err := parse(fs, args)
+	if errors.Is(err, flag.ErrHelp) {
+		// 0 means allow here: help must not read as an answer.
+		return &exitError{code: 2}
+	}
 	if err != nil {
 		return err
 	}

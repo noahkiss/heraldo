@@ -274,6 +274,35 @@ func TestApprovalWait(t *testing.T) {
 	}
 }
 
+// The wait outlives the server's read and write timeouts, as heraldo-server
+// sets them.
+func TestApprovalWaitPastServerTimeouts(t *testing.T) {
+	e := newApprovalEnv(t, nil)
+	a := e.ask(t, `{"source":"s","title":"t","allow":[{"label":"Yes"}]}`)
+	srv := httptest.NewUnstartedServer(e.h)
+	srv.Config.ReadTimeout, srv.Config.WriteTimeout = time.Second, time.Second
+	srv.Start()
+	defer srv.Close()
+	go func() {
+		time.Sleep(2 * time.Second)
+		e.answer(t, a.Id, appTok, `{"choice":"allow"}`)
+	}()
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/v1/approvals/"+a.Id+"?wait=4", nil)
+	req.Header.Set("Authorization", "Bearer "+writeTok)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("wait cut off: %v", err)
+	}
+	defer resp.Body.Close()
+	var got api.Approval
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d: %v", resp.StatusCode, err)
+	}
+	if got.State != api.ApprovalStateAnswered {
+		t.Fatalf("state %s", got.State)
+	}
+}
+
 func TestApprovalDedup(t *testing.T) {
 	e := newApprovalEnv(t, nil)
 	body := `{"source":"s","title":"t","allow":[{"label":"Yes"}],"dedup":"run-42"}`
@@ -281,6 +310,11 @@ func TestApprovalDedup(t *testing.T) {
 	rec := e.do(t, http.MethodPost, "/v1/approvals", writeTok, []byte(body))
 	if rec.Code != http.StatusOK || decode[api.Approval](t, rec).Id != a.Id {
 		t.Fatalf("repeat: %d %s", rec.Code, rec.Body)
+	}
+	// Another token's repeat learns nothing of the first approval.
+	if rec := e.do(t, http.MethodPost, "/v1/approvals", appTok, []byte(body)); rec.Code != http.StatusConflict ||
+		strings.Contains(rec.Body.String(), a.Id) {
+		t.Fatalf("repeat by another token: %d %s", rec.Code, rec.Body)
 	}
 	e.post(t, `{"source":"s","kind":"message","dedup":"plain-1"}`)
 	if rec := e.do(t, http.MethodPost, "/v1/approvals", writeTok,

@@ -191,6 +191,12 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusCreated
 	if !created {
 		status = http.StatusOK
+		// A repeated dedup returns the first approval only to the token
+		// that asked it, as GET does.
+		if _, by, err := s.Store.Approval(r.Context(), got.Id); err != nil || by != tokenFrom(r).Name {
+			writeError(w, http.StatusConflict, "dedup: another sender's approval already has this dedup id")
+			return
+		}
 	}
 	writeJSON(w, status, got)
 }
