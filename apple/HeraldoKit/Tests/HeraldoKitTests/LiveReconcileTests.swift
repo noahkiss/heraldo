@@ -1,8 +1,8 @@
 import XCTest
 @testable import HeraldoKit
 
-/// Which server instances the app reports ended after the system ended the
-/// activities, such as on an app update.
+/// Which server instances the app reports ended or dismissed after the
+/// system ended the activities, such as on an app update.
 final class LiveReconcileTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -16,18 +16,29 @@ final class LiveReconcileTests: XCTestCase {
 
     func testEndsActiveInstanceMissingLocally() {
         let acts = [activity([inst("lai_gone"), inst("lai_shown")])]
-        XCTAssertEqual(LiveReconcile.toEnd(activities: acts, device: "dev_me", local: ["lai_shown"], now: now), ["lai_gone"])
+        XCTAssertEqual(LiveReconcile.reports(activities: acts, device: "dev_me", shown: ["lai_shown"], now: now),
+                       .init(ended: ["lai_gone"]))
     }
 
-    func testSkipsRecentRequest() {
-        let acts = [activity([inst("lai_new", age: 30), inst("lai_edge", age: 60), inst("lai_unknown", age: nil)])]
-        XCTAssertEqual(LiveReconcile.toEnd(activities: acts, device: "dev_me", local: [], now: now), ["lai_edge"],
-                       "a push-to-start under 60 seconds old may be in flight; no request time, no report")
+    func testSkipsRequestsInsideTheGrace() {
+        let acts = [activity([inst("lai_new", age: 30), inst("lai_14m", age: 14 * 60),
+                              inst("lai_edge", age: 15 * 60), inst("lai_unknown", age: nil)])]
+        XCTAssertEqual(LiveReconcile.reports(activities: acts, device: "dev_me", shown: [], now: now),
+                       .init(ended: ["lai_edge"]),
+                       "a push-to-start under 15 minutes old may be in flight; no request time, no report")
+    }
+
+    func testDismissedReportsDismissed() {
+        let acts = [activity([inst("lai_removed", age: 30), inst("lai_purged")])]
+        XCTAssertEqual(LiveReconcile.reports(activities: acts, device: "dev_me", shown: [], dismissed: ["lai_removed"], now: now),
+                       .init(ended: ["lai_purged"], dismissed: ["lai_removed"]),
+                       "a dismissal is certain, so the grace does not apply; a purged one cannot be told from an update kill")
     }
 
     func testSkipsOtherDevices() {
         let acts = [activity([inst("lai_other", device: "dev_other"), inst("lai_mine")])]
-        XCTAssertEqual(LiveReconcile.toEnd(activities: acts, device: "dev_me", local: [], now: now), ["lai_mine"])
+        XCTAssertEqual(LiveReconcile.reports(activities: acts, device: "dev_me", shown: [], dismissed: ["lai_other"], now: now),
+                       .init(ended: ["lai_mine"]))
     }
 
     func testSkipsOtherStatesAndEndedActivities() {
@@ -36,12 +47,15 @@ final class LiveReconcileTests: XCTestCase {
                       inst("lai_never", state: "never-started"), inst("lai_dismissed", state: "dismissed")]),
             activity([inst("lai_old")], state: "ended"),
         ]
-        XCTAssertEqual(LiveReconcile.toEnd(activities: acts, device: "dev_me", local: [], now: now), [])
+        XCTAssertEqual(LiveReconcile.reports(activities: acts, device: "dev_me", shown: [], dismissed: ["lai_dismissed"], now: now),
+                       .init())
     }
 
     func testSkipsAlreadyReported() {
-        let acts = [activity([inst("lai_a"), inst("lai_b")])]
-        XCTAssertEqual(LiveReconcile.toEnd(activities: acts, device: "dev_me", local: [], reported: ["lai_a"], now: now), ["lai_b"])
+        let acts = [activity([inst("lai_a"), inst("lai_b"), inst("lai_c")])]
+        XCTAssertEqual(LiveReconcile.reports(activities: acts, device: "dev_me", shown: [], dismissed: ["lai_c"],
+                                             reported: ["lai_a", "lai_c"], now: now),
+                       .init(ended: ["lai_b"]))
     }
 
     func testDecodesRequestedAt() throws {
