@@ -1177,6 +1177,10 @@ The apps:
 - The Mac app has no extension, so a Mac shows the generic buttons.
 - A button answers without opening the app, once the device is unlocked.
   The event view on iOS and macOS lists every choice with a note field.
+- The app queues a button's answer before it sends it. An answer the
+  server did not take stays queued, and the app sends it again at its next
+  launch or foreground. A 409 or 404 drops it. A passive notification says
+  when an answer is still queued, or when the app gave up on it.
 
 ## Hold
 

@@ -41,9 +41,25 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
+        // A button without .foreground runs in the background: ask for
+        // background time, so the request is not cut off by a suspension.
+        // An answer the request does not deliver stays queued
+        // (PushManager.flushPendingAnswers).
+        let action = response.actionIdentifier
+        log.info("push: response \(action, privacy: .public) received")
         Task { @MainActor in
+            let app = UIApplication.shared
+            var background = UIBackgroundTaskIdentifier.invalid
+            background = app.beginBackgroundTask(withName: "notification-response") {
+                log.error("push: background time ran out for \(action, privacy: .public)")
+                app.endBackgroundTask(background)
+                background = .invalid
+            }
+            log.info("push: response \(action, privacy: .public) handling")
             await PushManager.shared.handle(response)
+            log.info("push: response \(action, privacy: .public) done")
             completionHandler()
+            if background != .invalid { app.endBackgroundTask(background) }
         }
     }
 }
