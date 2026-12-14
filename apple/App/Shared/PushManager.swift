@@ -85,7 +85,13 @@ final class PushManager {
     /// nothing unless the options grew (a build that gained .criticalAlert).
     func start() {
         let center = UNUserNotificationCenter.current()
-        center.setNotificationCategories(Self.categories)
+        // Keep the categories the notification service extension registered
+        // for approvals still on screen; replace the rest.
+        Task {
+            let approvals = await center.notificationCategories()
+                .filter { $0.identifier.hasPrefix(PushCategory.approvalCategoryPrefix) }
+            center.setNotificationCategories(ApprovalCategories.merge(approvals, adding: Array(Self.categories)))
+        }
         // The token does not wait for the answer; the registration reports the
         // permissions as they are and again once the person answers.
         #if os(iOS)
@@ -130,10 +136,10 @@ final class PushManager {
         let open = UNNotificationAction(identifier: PushCategory.openAction, title: "Open",
                                         options: [.foreground],
                                         icon: UNNotificationActionIcon(systemImageName: "arrow.up.forward.app"))
-        return [
+        return Set([
             UNNotificationCategory(identifier: PushCategory.incident, actions: [ack, snooze, mute, open], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.event, actions: [mute, open], intentIdentifiers: []),
-        ]
+        ] + ApprovalCategories.fixed)
     }
 
     func didRegister(token: Data) {
@@ -298,7 +304,14 @@ final class PushManager {
         let userInfo = response.notification.request.content.userInfo
         guard let info = PushInfo(userInfo: userInfo) else { return }
         let model = AppModel.shared
+        if let choice = PushCategory.approvalChoice(action: response.actionIdentifier, info),
+           let approval = info.approval {
+            await answer(approval, choice: choice, eventID: info.id)
+            return
+        }
         switch response.actionIdentifier {
+        case PushCategory.approvalOpenAction, PushCategory.approvalOpenChooseAction:
+            model.openEvent(info.id)
         case PushCategory.ackAction:
             await ack(info)
         case PushCategory.muteAction:
@@ -345,10 +358,31 @@ final class PushManager {
         }
     }
 
+    /// A button of an approval: answers it with the write token, in the
+    /// background. A 409 means it was answered elsewhere or expired.
+    private func answer(_ push: PushApproval, choice: String, eventID: String) async {
+        let model = AppModel.shared
+        let approval = Approval(id: push.id, eventID: eventID, state: Approval.pending, title: "", source: "",
+                                allow: push.allow, deny: push.deny)
+        do {
+            let a = try await model.answer(approval, choice: choice)
+            log.info("push: answered \(a.id, privacy: .public) with \(choice, privacy: .public)")
+        } catch let e as HeraldoError where e.status == 409 {
+            await failed("Not answered", message: "The approval was already answered or has expired.",
+                         id: "approval-closed-\(push.id)")
+        } catch {
+            await failed("Answer failed", error, id: "approval-failed-\(push.id)")
+        }
+    }
+
     private func failed(_ title: String, _ error: Error, id: String) async {
+        await failed(title, message: error.localizedDescription, id: id)
+    }
+
+    private func failed(_ title: String, message: String, id: String) async {
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = error.localizedDescription
+        content.body = message
         content.interruptionLevel = .passive
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }

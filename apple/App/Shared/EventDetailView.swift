@@ -17,6 +17,9 @@ struct EventDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                if let approval = event.approval {
+                    ApprovalSection(approval: approval)
+                }
                 #if os(macOS)
                 // A wide window: the actions sit under the title, above a long body.
                 actions

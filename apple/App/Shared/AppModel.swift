@@ -35,6 +35,10 @@ final class AppModel {
     /// The hold's open entries. The Mac app's home; empty on iOS and on a
     /// server before the hold.
     private(set) var held: [HoldEntry] = []
+    /// The recent approvals by id, from `GET /v1/approvals`: the live state
+    /// of the approvals the cached events carry. Empty on a server before
+    /// approvals.
+    private(set) var approvals: [String: Approval] = [:]
     private(set) var isSyncing = false
     private(set) var lastSync: Date?
     var lastError: String?
@@ -252,6 +256,9 @@ final class AppModel {
             }
             if parts.contains(.views) { await reloadViews(client) }
             if parts.contains(.llm) { update(\.chatAvailable, (try? await client.llmStatus())?.chat ?? false) }
+            if parts.contains(.approvals), let list = try? await client.approvals() {
+                update(\.approvals, Dictionary(list.map { ($0.id, $0) }) { a, _ in a })
+            }
             if parts.contains(.activities) { update(\.activities, (try? await client.activities()) ?? []) }
             #if os(macOS)
             if parts.contains(.held) {
@@ -305,6 +312,26 @@ final class AppModel {
     func ack(_ incident: Event) async throws {
         try await client().ack(incident, source: AppInfo.source)
         await refresh([.state, .history, .unread])
+    }
+
+    /// The approval as it stands now: from the recent approvals the app
+    /// keeps, else as the event carried it.
+    func live(_ a: Approval) -> Approval { approvals[a.id] ?? a }
+
+    /// Answers an approval with the write token, then refreshes the
+    /// approvals and the history, where its outcome event lands.
+    @discardableResult
+    func answer(_ a: Approval, choice: String, note: String? = nil) async throws -> Approval {
+        let answered = try await client().answerApproval(id: a.id, ApprovalAnswerInput(choice: choice, note: note))
+        approvals[answered.id] = answered
+        await refresh([.approvals, .history, .unread])
+        return answered
+    }
+
+    /// Reads one approval and keeps it, so every view shows its state.
+    func reload(_ a: Approval) async {
+        guard let fresh = try? await client().approval(id: a.id) else { return }
+        if approvals[fresh.id] != fresh { approvals[fresh.id] = fresh }
     }
 
     /// The projects for the Inbox's project filter: the server's list and

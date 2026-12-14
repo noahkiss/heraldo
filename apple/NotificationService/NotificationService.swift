@@ -17,6 +17,10 @@ import WidgetKit
 /// key it supersedes (`Superseded`), so a resolve replaces its open alert
 /// even when the two came with different collapse ids.
 ///
+/// A push that asks an approval gets the approval's own buttons: the
+/// extension registers a category with the sender's labels and switches the
+/// notification to it (`registerApprovalCategory`).
+///
 /// iOS only. The Mac app does not embed it: macOS kills the extension at
 /// startup on every push, and the server puts the full body in a Mac's push.
 final class NotificationService: UNNotificationServiceExtension {
@@ -49,6 +53,10 @@ final class NotificationService: UNNotificationServiceExtension {
         work = Task {
             // Runs beside the fetch: one local call, done before delivery.
             async let removed: Void = Superseded.remove(for: info, keeping: identifier)
+            async let approvalCategory = Self.registerApprovalCategory(info)
+            if let category = await approvalCategory {
+                content.categoryIdentifier = category
+            }
             var final: UNNotificationContent = content
             if AppGroup.identifier() != nil {
                 let (enriched, event) = await Self.enrich(content, info: info)
@@ -72,6 +80,27 @@ final class NotificationService: UNNotificationServiceExtension {
         contentHandler = nil
         lock.unlock()
         handler?(content)
+    }
+
+    /// Registers the category of an approval's own buttons, with the
+    /// sender's labels, and returns its identifier once the system lists
+    /// it. Nil when the push asks no approval, or the category did not
+    /// register in time: the notification then keeps the server's generic
+    /// category (Allow and Deny, or Choose), which the app registers.
+    static func registerApprovalCategory(_ info: PushInfo) async -> String? {
+        guard let approval = info.approval else { return nil }
+        let center = UNUserNotificationCenter.current()
+        let category = ApprovalCategories.category(for: approval)
+        center.setNotificationCategories(ApprovalCategories.merge(await center.notificationCategories(), adding: [category]))
+        // setNotificationCategories applies asynchronously; a category the
+        // system does not know yet would show no buttons at all.
+        for _ in 0..<10 {
+            if await center.notificationCategories().contains(where: { $0.identifier == category.identifier }) {
+                return category.identifier
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
     }
 
     /// The event the push names, from the payload alone, for when the

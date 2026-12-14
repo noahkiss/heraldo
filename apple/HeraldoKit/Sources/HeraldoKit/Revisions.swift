@@ -84,6 +84,8 @@ public enum SyncPart: String, CaseIterable, Hashable, Sendable {
     case checks, projects, views, held, activities
     /// The assistant's status: `/v1/llm/status`.
     case llm
+    /// The recent approvals: `/v1/approvals`.
+    case approvals
 }
 
 /// What a sync must fetch.
@@ -121,6 +123,7 @@ extension Revisions {
         "llm": [.llm],
         "mutes": [.state],
         "settings": [.state, .unread],
+        "approvals": [.approvals],
     ]
 
     /// What to fetch to go from the vector last applied to this one.
