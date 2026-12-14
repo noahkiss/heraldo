@@ -26,6 +26,7 @@ yet. The spec marks it `x-stage: <n>`. Push notifications go out only with
 | `DELETE /v1/checkins/{slug}` | Deletes a check and its ping key. Its pings stay as events, and an open incident resolves. A ping that may create checks makes it again. | served |
 | `POST`, `DELETE /v1/checkins/{slug}/key` | Mints a check's ping key (replacing the old one), or removes it. | served |
 | `POST /notify/{key}`, `POST /v1/notify` | Apprise-compatible ingest: JSON, form or multipart. Answers 200 with a `Sent` line, or 424. See "Apprise compatibility". | served |
+| `POST /v1/hooks/forgejo` | Forgejo Actions webhooks: a failed run opens an incident, the next passing run resolves it. The webhook's HMAC signature is the credential, no bearer token. 404 while `hooks.forgejo_secret` is unset; a standby answers 409. See "Forgejo webhooks". | served |
 | `GET /recent?n=&tag=&source=&routine=`, `GET /entry/{id}` | The newest events, or one, in the catalogue line shape ("Backfill from a catalogue"). | served |
 | `GET /v1/hold?state=&peek=`, `POST /v1/hold/release`, `POST /v1/hold/suppress` | The alert hold: its queue, and closing entries. Also served as `/held`, `/held/release` and `/held/suppress`. See "Hold". | served |
 | `GET /v1/state?project=&stale=` | Flat arrays of the latest event per key: incidents not resolved, progress not ended, every check-in, set statuses, and the `badge` ("Badge"). `stale=1` keeps only the stale incidents (see "Stale incidents"). The shape is a stand-in until stage 12. | served |
@@ -970,6 +971,79 @@ network is yours, and prefer keys.
 `heraldo send` (the CLI) works against `/notify/{key}`: point its notify URL
 there.
 
+## Forgejo webhooks
+
+`POST /v1/hooks/forgejo` takes Forgejo's Actions webhooks (Forgejo 12 and
+later). A failed workflow run opens an incident; the next passing run of that
+workflow resolves it. The events go through the normal ingest path, so ingest
+rules, mutes, delivery settings and the push treat them as any other event.
+
+### Setup
+
+1. Pick a secret, such as `openssl rand -hex 32`, and set it on heraldo:
+   `heraldo settings set hooks.forgejo_secret - < secret.txt`, or
+   `HERALDO_HOOKS_FORGEJO_SECRET_FILE` ("Secrets").
+2. In Forgejo, add a webhook of type Forgejo: in Site administration, System
+   webhooks, for every repository; or in one repository's settings.
+3. Target URL `https://<heraldo>/v1/hooks/forgejo`, method POST, content type
+   `application/json`, and the same secret.
+4. Under trigger, choose custom events, then the action run events: failure
+   and success. Forgejo 12 to 16 also offer recover; heraldo takes it, but
+   those versions never send it (below).
+
+Forgejo's "Test delivery" sends a signed push event. It answers 204 when the
+secrets match, and 401 when they do not.
+
+### Auth
+
+Forgejo sends no bearer token. It signs the raw body with the webhook secret
+and sends the hex HMAC-SHA256 in `X-Forgejo-Signature`. heraldo checks it in
+constant time.
+
+| Case | Answer |
+|---|---|
+| `hooks.forgejo_secret` unset | 404: the endpoint is off. |
+| Signature missing or wrong | 401. |
+| A standby | 409. Point the webhook at the primary. |
+| Body over 1 MiB | 413. |
+| Not JSON, no `run`, or a run with no repository or `workflow_id` | 400. |
+
+### Mapping
+
+`X-Forgejo-Event` picks the mapping; without it, the payload's `action`. The
+payload is Forgejo's `ActionPayload`: `action`, `run` (an `ActionRun`) and
+`prior_status`.
+
+| Event | Result |
+|---|---|
+| `action_run_failure`, run status not `cancelled` or `skipped` | Opens the incident: action `open`, level `active`, title `<repo>: <workflow> failed`. 201. |
+| `action_run_failure`, run `cancelled` or `skipped` | Nothing stored. 204. |
+| `action_run_success`, `action_run_recover` | Resolves the incident when it is open or acked: action `resolve`, level `passive`, title `<repo>: <workflow> passing again`. Otherwise nothing stored, 204. |
+| Any other event | Nothing stored. 204. |
+
+- `source` is `forgejo`. `key` is `ci:<owner>/<repo>:<workflow_id>`, such as
+  `ci:acme/widgets:ci.yml`. The key holds no branch, so a passing run on any
+  branch resolves it.
+- `<workflow>` in the title is `workflow_id`, the workflow's file name,
+  without `.yml` or `.yaml`. Forgejo sends no display name.
+- `summary` is the ref (`prettyref`: a branch, a tag, or `#<n>` for a pull
+  request), the short commit, the user who triggered the run and the run
+  number: `main at 0123456 by alice run #41`.
+- `body` is the run's title, such as the commit message. `url` is the run's
+  `html_url`.
+- `details.forgejo` holds `event`, `delivery` (`X-Forgejo-Delivery`), `repo`,
+  `workflow`, `run_id`, `run_number`, `ref`, `commit`, `status`,
+  `prior_status`, `trigger` (the event that started the run), `trigger_user`,
+  `title` and `url`, each when Forgejo sends it.
+- `dedup` is a hash of the body. Forgejo gives a redelivery from its UI a new
+  `X-Forgejo-Delivery` id but the same body, so a redelivery within 24 hours
+  stores nothing and answers 200 with the first event.
+
+Forgejo 12 to 16 define `action_run_recover`, but never send it: the code
+that finds the run before always finds none. Forgejo 17 removed the event.
+heraldo therefore resolves on `action_run_success`, and only when the
+incident is open, so a success with nothing to resolve stores nothing.
+
 ## Hold
 
 The hold keeps alert-rung posts from paging until triage has read them, so
@@ -1439,8 +1513,8 @@ One precedence order, highest first:
 
 ### Secrets
 
-`llm.token`, `escalation.pushover.token` and `escalation.pushover.user` are
-secrets. A secret never travels on a flag, never appears in a read, and never
+`llm.token`, `escalation.pushover.token`, `escalation.pushover.user` and
+`hooks.forgejo_secret` are secrets. A secret never travels on a flag, never appears in a read, and never
 reaches a log. The text below uses `llm.token`; the others work the same way.
 
 - Set it in the environment, as with the APNs key: `HERALDO_LLM_TOKEN_FILE`
@@ -1479,6 +1553,7 @@ reaches a log. The text below uses `llm.token`; the others work the same way.
 | `flap.opens` | int | `3` | Opens within flap.window that mark an incident flapping. |
 | `flap.settle` | duration | `"30m"` | How long a flapping incident stays quiet before it is not flapping. |
 | `flap.window` | duration | `"1h"` | The window flap.opens counts over. |
+| `hooks.forgejo_secret` | secret | none | The Forgejo webhook secret; POST /v1/hooks/forgejo answers 404 while it is unset. Write-only. |
 | `llm.api` | `openai-chat`, `openai-responses` | `"openai-chat"` | The endpoint's API: chat completions or responses. |
 | `llm.base_url` | url | `""` | The OpenAI-compatible endpoint's root, such as https://llm.example.net/v1. |
 | `llm.calls_per_minute` | int | `10` | Call cap per minute; 0 stops every call. |

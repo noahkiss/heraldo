@@ -42,6 +42,8 @@ Three principles follow, and every feature is judged against them:
 - Dead-man's-switch check-ins.
 - An Apprise-compatible front door: an Apprise sender changes only its URL.
   An alert hold lets a triage job read alerts before they page.
+- A Forgejo Actions webhook: a failed workflow run opens an incident, and
+  the next passing run resolves it.
 - A full history that the apps and the `heraldo` CLI sync by cursor. Routine
   events (passing check-ins, progress, status) stay out of the main list;
   each check keeps its own history.

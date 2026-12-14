@@ -3667,6 +3667,21 @@ type HoldSuppressJSONBody struct {
 	Reason *string  `json:"reason,omitempty"`
 }
 
+// ForgejoHookJSONBody defines parameters for ForgejoHook.
+type ForgejoHookJSONBody map[string]interface{}
+
+// ForgejoHookParams defines parameters for ForgejoHook.
+type ForgejoHookParams struct {
+	// XForgejoEvent The event, such as action_run_failure.
+	XForgejoEvent *string `json:"X-Forgejo-Event,omitempty"`
+
+	// XForgejoSignature Hex HMAC-SHA256 of the raw body, keyed with the webhook secret.
+	XForgejoSignature *string `json:"X-Forgejo-Signature,omitempty"`
+
+	// XForgejoDelivery The delivery's id, recorded in details.forgejo.delivery.
+	XForgejoDelivery *string `json:"X-Forgejo-Delivery,omitempty"`
+}
+
 // McpJSONBody defines parameters for Mcp.
 type McpJSONBody map[string]interface{}
 
@@ -3805,6 +3820,9 @@ type HoldReleaseJSONRequestBody HoldReleaseJSONBody
 
 // HoldSuppressJSONRequestBody defines body for HoldSuppress for application/json ContentType.
 type HoldSuppressJSONRequestBody HoldSuppressJSONBody
+
+// ForgejoHookJSONRequestBody defines body for ForgejoHook for application/json ContentType.
+type ForgejoHookJSONRequestBody ForgejoHookJSONBody
 
 // McpJSONRequestBody defines body for Mcp for application/json ContentType.
 type McpJSONRequestBody McpJSONBody

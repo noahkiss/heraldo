@@ -22,6 +22,8 @@ tags:
   - name: state
   - name: compat
     description: Ingest shapes that existing senders already speak.
+  - name: hooks
+    description: Webhooks from other services, authenticated by their own signature.
   - name: health
   - name: devices
     description: Devices the apps register for push.
@@ -2198,6 +2200,64 @@ paths:
           $ref: "#/components/responses/Error"
         "424":
           $ref: "#/components/responses/AppriseAnswer"
+  /v1/hooks/forgejo:
+    post:
+      operationId: forgejoHook
+      summary: Forgejo Actions webhook intake.
+      description: |
+        Takes a Forgejo webhook (type Forgejo, content type JSON) for the action
+        run events and stores an incident on the normal ingest path. The HMAC is
+        the credential: no bearer token. 404 while hooks.forgejo_secret is unset.
+        action_run_failure opens ci:<owner>/<repo>:<workflow_id>; a cancelled or
+        skipped run stores nothing. action_run_success and action_run_recover
+        resolve that incident when it is open or acked, else store nothing. Any
+        other event answers 204. docs/api.md, "Forgejo webhooks".
+      tags: [hooks]
+      security: []
+      parameters:
+        - name: X-Forgejo-Event
+          in: header
+          required: false
+          description: The event, such as action_run_failure.
+          schema:
+            type: string
+        - name: X-Forgejo-Signature
+          in: header
+          required: false
+          description: Hex HMAC-SHA256 of the raw body, keyed with the webhook secret.
+          schema:
+            type: string
+        - name: X-Forgejo-Delivery
+          in: header
+          required: false
+          description: The delivery's id, recorded in details.forgejo.delivery.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: "Forgejo's ActionPayload: action, run and prior_status."
+              additionalProperties: true
+      responses:
+        "201":
+          $ref: "#/components/responses/Stored"
+        "200":
+          $ref: "#/components/responses/Repeat"
+        "204":
+          description: Nothing to store.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
   /recent:
     get:
       operationId: notifyRecent

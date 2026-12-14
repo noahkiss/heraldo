@@ -150,6 +150,10 @@ var registry = []Key{
 	{Name: "devices.build_age_days", Type: Int, Default: 75,
 		Desc: "Days after its build date that a device's app build raises an incident; 0 turns the check off."},
 
+	// Webhooks from other services. Each is off while its secret is unset.
+	{Name: "hooks.forgejo_secret", Type: Secret, Default: "",
+		Desc: "The Forgejo webhook secret; POST /v1/hooks/forgejo answers 404 while it is unset. Write-only."},
+
 	// The morning digest.
 	{Name: "digest.enabled", Type: Bool, Default: false, Desc: "Send a daily digest."},
 	{Name: "digest.at", Type: Clock, Default: "07:30", Desc: "When the digest is sent, HH:MM."},

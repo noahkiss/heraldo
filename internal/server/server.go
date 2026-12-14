@@ -244,6 +244,8 @@ func NewServer(o Options) *Server {
 	mux.HandleFunc("POST /v1/checkins/{slug}/resume", s.auth(auth.ScopeWrite, false, s.resumeCheck))
 	mux.HandleFunc("POST /v1/checkins/{slug}/key", s.auth(auth.ScopeWrite, false, s.mintPingKey))
 	mux.HandleFunc("DELETE /v1/checkins/{slug}/key", s.auth(auth.ScopeWrite, false, s.removePingKey))
+	// The webhook's HMAC is the credential: no bearer token.
+	mux.HandleFunc("POST /v1/hooks/forgejo", s.forgejoHook)
 	if o.AskTools != nil {
 		s.askTools = o.AskTools(mux)
 	}
