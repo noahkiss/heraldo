@@ -511,9 +511,9 @@ a bundle). Every stage that runs writes one row of the event's trace.
 | `flap` | A re-alert of a flapping incident. Downgrades a flapping incident's later pushes to passive (see "Flap grouping"). |
 | `replace` | A passive push has no visible push of its key to replace. |
 | `devices` | No device is active. |
-| `mute` | A mute matches. Records `skipped` on each device. |
+| `mute` | A mute matches, unless the event asks an approval ("Approvals"). Records `skipped` on each device. |
 | `inhibit` | An inhibit rule's parent is open. Records `skipped` on each device. |
-| `bundle` | Never. A saved view's bundle turns the push into the view's collapsed notification, and quiets it after the first ("Saved views"). Its detail names the view, the count and the window. |
+| `bundle` | Never. A saved view's bundle turns the push into the view's collapsed notification, and quiets it after the first ("Saved views"). An approval's push never bundles. Its detail names the view, the count and the window. |
 | `quiet` | Never. Lowers a push below `quiet.floor` to `passive` during quiet hours ("Quiet hours"). |
 | `focus` | Never. Lowers the push on each device whose Focus filter it is above; its detail lists them ("Focus filters"). |
 | `deliver` | APNs refused every device. Its detail lists each device's outcome and level, the `badge` and the `badge_scope`. |
@@ -1030,13 +1030,18 @@ Events:
 - Asking stores one message with key `approval:<id>` and the server field
   `approval`, and pushes it. Ingest rules and delivery settings do not apply
   to it: a delivery setting could file a question for the digest while its
-  sender waits. Mutes, quiet hours and Focus filters still apply to the
-  push; the event is in the inbox either way.
+  sender waits. Mutes do not apply to its push either, for the same
+  reason: a mute on its source, key or project, or on `agent:<name>`, does
+  not hold it back. Quiet hours and Focus filters still apply through its
+  level. Its push never folds into a saved view's bundle, which would drop
+  its category and buttons ("Bundles"). The event is in the inbox either
+  way.
 - An answer or an expiry stores one more message on the same key, level
   `passive`, titled such as `Deploy: Deploy web-1?`, `Hold (timed out):
   Deploy web-1?` or `Expired: Deploy web-1?`, with the note as its body.
   Its push replaces the asking notification on every device ("Push"), so
-  the buttons go away once anyone answered.
+  the buttons go away once anyone answered. Mutes apply to this push as to
+  any event.
 - The stored events never change. A read of either event (`GET /v1/events`,
   `GET /v1/events/{id}`) returns `approval` as it stands now.
 
@@ -1361,6 +1366,10 @@ and so does its Mute project for 1 h menu action. Snooze 1 h makes a snooze
   `muted by mute_01J... (project)`.
 - Mutes hold back pushes and re-alerts, not storage, the event stream, or the
   read cursors.
+- Mutes do not hold back the push that asks an approval: its sender waits
+  for the answer ("Approvals"). The trace's `mute` stage reads
+  `approval: mutes do not apply`. The answer's or expiry's passive push
+  obeys mutes as usual.
 
 ### Snooze
 
@@ -1430,6 +1439,8 @@ A view with `bundle` folds a burst of its pushes into one notification. The
 - Only pushes at level `active` bundle. `time-sensitive` and `critical`
   always push on their own and do not count. A passive replace, such as a
   resolve, keeps its own collapse id. A re-alert never bundles.
+- An approval's push never bundles and does not count, at any level: the
+  bundle would drop its category and buttons ("Approvals").
 - The why trace records the stage: `bundled into view Backups (3 in 4 min)`,
   with the view, count and window in its detail.
 - The window lives in the server's memory. After a restart, the next push

@@ -106,8 +106,12 @@ func (p *Pusher) devicesStage(ctx context.Context, r *Run) Verdict {
 }
 
 // muteStage holds back an event a mute matches: by source, key, or project.
+// An approval's asking event is exempt: its sender waits for the answer.
 func (p *Pusher) muteStage(ctx context.Context, r *Run) Verdict {
 	ev := r.Event
+	if AsksApproval(ev) {
+		return Pass("approval: mutes do not apply")
+	}
 	key := ""
 	if ev.Key != nil {
 		key = *ev.Key
@@ -288,6 +292,12 @@ func (p *Pusher) deliverStage(ctx context.Context, r *Run) Verdict {
 		return Pass(fmt.Sprintf("%s %s to %d of %s%s", verb, d.Level, sent, plural(n, "device"), tail)).With(detail)
 	}
 	return Pass(fmt.Sprintf("%s %s to %s%s", verb, d.Level, plural(n, "device"), tail)).With(detail)
+}
+
+// AsksApproval reports whether ev is the event that asked an approval. Its
+// stored approval names it; an answer's or an expiry's event stores none.
+func AsksApproval(ev *api.Event) bool {
+	return ev.Approval != nil && ev.Approval.EventId == ev.Id
 }
 
 // AllowsCritical reports whether dev reported that it allows critical

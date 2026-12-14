@@ -1,8 +1,13 @@
 package push
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
 	"testing"
+
+	"github.com/noahkiss/heraldo/api"
 )
 
 func TestBuildApproval(t *testing.T) {
@@ -34,4 +39,101 @@ func TestBuildApproval(t *testing.T) {
 	if p.APS.Category != CategoryEvent || p.Heraldo.Approval != nil {
 		t.Fatalf("outcome: %+v %+v", p.APS, p.Heraldo.Approval)
 	}
+}
+
+// ask asks an approval and waits until its push is done. It returns the
+// approval's id and its event's id.
+func (r *rig) ask(t *testing.T, body string) (string, string) {
+	t.Helper()
+	rec := r.do(t, http.MethodPost, "/v1/approvals", writeTok, body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("ask: %d %s", rec.Code, rec.Body)
+	}
+	var a api.Approval
+	_ = json.Unmarshal(rec.Body.Bytes(), &a)
+	r.p.Wait()
+	return a.Id, a.EventId
+}
+
+// A mute never holds back an approval's push: its sender waits for the
+// answer. The answer's passive event still obeys the mute.
+func TestApprovalIgnoresMutes(t *testing.T) {
+	r := newRig(t, 0)
+	r.register(t, prodToken, "production")
+	for _, m := range []string{`{"source":"agent:codex","for":"1h"}`, `{"project":"web","for":"1h"}`} {
+		if rec := r.do(t, http.MethodPost, "/v1/mutes", writeTok, m); rec.Code != http.StatusCreated {
+			t.Fatalf("mute: %d %s", rec.Code, rec.Body)
+		}
+	}
+	muted := r.post(t, writeTok, `{"source":"agent:codex","project":"web","title":"muted"}`)
+	if n := len(r.prod.requests()); n != 0 {
+		t.Fatalf("%d pushes for the muted event", n)
+	}
+	if ds := r.delivery(t, muted); len(ds) != 1 || ds[0].Outcome != api.DeliveryOutcomeSkipped {
+		t.Fatalf("muted delivery %+v", ds)
+	}
+
+	id, ev := r.ask(t, `{"source":"agent:codex","project":"web","title":"Deploy?","allow":[{"label":"Ship"}]}`)
+	if n := len(r.prod.requests()); n != 1 {
+		t.Fatalf("%d pushes, want the approval's", n)
+	}
+	if ds := r.delivery(t, ev); len(ds) != 1 || ds[0].Outcome != api.DeliveryOutcomeSent {
+		t.Fatalf("approval delivery %+v", ds)
+	}
+	if got := stagesOf(r.why(t, ev)); !strings.Contains(got, "mute:pass") || !strings.Contains(got, "deliver:pass") {
+		t.Fatalf("approval stages %s", got)
+	}
+	if rec := r.do(t, http.MethodPost, "/v1/approvals/"+id+"/answer", critTok, `{"choice":"allow"}`); rec.Code != http.StatusOK {
+		t.Fatalf("answer: %d %s", rec.Code, rec.Body)
+	}
+	r.p.Wait()
+	if n := len(r.prod.requests()); n != 1 {
+		t.Fatalf("%d pushes: the answer's event pushed through the mute", n)
+	}
+	var a api.Approval
+	rec := r.do(t, http.MethodGet, "/v1/approvals/"+id, readTok, "")
+	_ = json.Unmarshal(rec.Body.Bytes(), &a)
+	if a.OutcomeEventId == nil {
+		t.Fatalf("no outcome event: %s", rec.Body)
+	}
+	if ds := r.delivery(t, *a.OutcomeEventId); len(ds) != 1 || ds[0].Outcome != api.DeliveryOutcomeSkipped ||
+		ds[0].Error == nil || !strings.HasPrefix(*ds[0].Error, "muted by mute_") {
+		t.Fatalf("outcome delivery %+v", ds)
+	}
+}
+
+// An approval never folds into a bundle, which would drop its category and
+// buttons, and does not count in the window.
+func TestApprovalNeverBundles(t *testing.T) {
+	r := newRig(t, 0)
+	r.register(t, prodToken, "production")
+	r.view(t, `{"name":"Agents","filter":{"source":"agent:codex"},"bundle":{"window":"10m"}}`)
+	r.post(t, writeTok, `{"source":"agent:codex","title":"first"}`)
+	_, ev := r.ask(t, `{"source":"agent:codex","title":"Deploy?","level":"active","allow":[{"label":"Ship"}]}`)
+	req, _ := lastAlert(t, r.prod)
+	var p Payload
+	if err := json.Unmarshal(req.Body, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.APS.Category != CategoryApproval || req.CollapseID != CollapseID(*mustKey(t, r, ev)) {
+		t.Fatalf("approval push %+v collapse %q", p.APS, req.CollapseID)
+	}
+	if got := stagesOf(r.why(t, ev)); !strings.Contains(got, "bundle:pass") {
+		t.Fatalf("approval stages %s", got)
+	}
+	// The approval did not count: the next event is the window's second.
+	r.post(t, writeTok, `{"source":"agent:codex","title":"second"}`)
+	_, a := lastAlert(t, r.prod)
+	if a.APS.Alert.Body != "2 new in Agents: second" {
+		t.Fatalf("bundle after the approval %+v", a)
+	}
+}
+
+func mustKey(t *testing.T, r *rig, id string) *string {
+	t.Helper()
+	var ev api.Event
+	if err := json.Unmarshal(r.do(t, http.MethodGet, "/v1/events/"+id, readTok, "").Body.Bytes(), &ev); err != nil || ev.Key == nil {
+		t.Fatalf("event %s: %v", id, err)
+	}
+	return ev.Key
 }

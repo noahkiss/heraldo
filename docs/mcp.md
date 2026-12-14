@@ -39,7 +39,8 @@ heraldo mcp [--read-only]
   listed. `overview` says why in `server.write_off`. `--read-only` also drops
   `settings_write`.
 - One source per harness lets the owner mute one agent: `mute` with
-  `source: agent:codex`.
+  `source: agent:codex`. A mute never holds back an approval's push
+  (docs/api.md, "Approvals").
 
 ## Tools
 
@@ -292,7 +293,8 @@ without the CLI, or a hosted agent that can only reach a URL.
 - The tools call the API in the server's own process, so each call is
   checked as the REST call is. Nothing leaves the process.
 - Posted events have source `agent:<token name>`. Give each agent its own
-  token, and `mute` with `source: agent:<name>` silences one agent.
+  token, and `mute` with `source: agent:<name>` silences one agent, except
+  its approvals.
 - `unread` reads the `inbox` cursor. `send` has no default project or host.
 - The request log has one line per POST, with the token's name.
 - Put the server behind TLS. The token is a bearer credential.

@@ -24,9 +24,14 @@ func HeldBack(ctx context.Context, st *store.Store, set *rules.Set, ev *api.Even
 	if ev.Project != nil {
 		project = set.Alias(*ev.Project)
 	}
-	m, ok, err := st.MatchMute(ctx, ev.Source, key, project, now)
-	if err == nil && !ok && key != "" && ev.Kind == api.KindCheckin {
-		m, ok, err = st.MatchMute(ctx, ev.Source, checkin.IncidentPrefix+key, project, now)
+	var m store.Mute
+	var ok bool
+	var err error
+	if !AsksApproval(ev) {
+		m, ok, err = st.MatchMute(ctx, ev.Source, key, project, now)
+		if err == nil && !ok && key != "" && ev.Kind == api.KindCheckin {
+			m, ok, err = st.MatchMute(ctx, ev.Source, checkin.IncidentPrefix+key, project, now)
+		}
 	}
 	if err != nil {
 		return "", err
