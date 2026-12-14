@@ -119,7 +119,11 @@ final class LiveActivities {
             return
         }
         // Read after the fetch, so an activity that came up meanwhile counts.
-        let local = Set(Activity<ProgressAttributes>.activities.map(\.attributes.instance))
+        // An ended one is gone; a dismissed one stays out of the report, so
+        // the server never restarts what the person removed.
+        let local = Set(Activity<ProgressAttributes>.activities
+            .filter { $0.activityState != .ended }
+            .map(\.attributes.instance))
         let ids = LiveReconcile.toEnd(activities: activities, device: device, local: local,
                                       reported: reconciled, now: Date())
         for id in ids {

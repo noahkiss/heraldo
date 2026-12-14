@@ -796,6 +796,17 @@ public struct LiveInstance: Codable, Hashable, Sendable {
         case endReason = "end_reason"
         case requestedAt = "requested_at"
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        device = try c.decode(String.self, forKey: .device)
+        chain = try c.decode(Int.self, forKey: .chain)
+        state = try c.decode(String.self, forKey: .state)
+        endReason = try c.decodeIfPresent(String.self, forKey: .endReason)
+        // A bad time leaves the field out rather than failing the list.
+        requestedAt = (try? c.decodeIfPresent(Date.self, forKey: .requestedAt)) ?? nil
+    }
 }
 
 /// The body of `PUT /v1/activity-instances/{id}`.

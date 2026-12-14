@@ -849,7 +849,7 @@ The app's side:
   channel push never fails, so the server would keep them `active`. On launch
   and on each foreground, the app lists `GET /v1/activities` and reports
   `{"state": "ended"}` for each `active` instance of its own device that
-  ActivityKit no longer lists. It skips an instance requested less than 60
+  ActivityKit no longer lists, or lists as ended. It skips an instance requested less than 60
   seconds ago, since its push-to-start may still be on its way. It leaves
   `starting` instances to the server's timeout. It reports each instance once
   per launch, and keeps no failed report: the next foreground looks again.

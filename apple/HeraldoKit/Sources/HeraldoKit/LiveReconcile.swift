@@ -14,8 +14,9 @@ public enum LiveReconcile {
     /// instances with no local activity, requested at least `grace` ago, and
     /// not in `reported`.
     ///
-    /// `local` holds the instance ids of every activity ActivityKit still
-    /// lists, in any state: the app reports an ended or dismissed one itself.
+    /// `local` holds the instance ids of the activities ActivityKit lists,
+    /// less the ended ones: a dismissed one stays in, and the app reports it
+    /// `dismissed` itself.
     /// A `starting` instance is left alone: the server times it out, and a
     /// push-to-start that comes late would bring up a copy.
     public static func toEnd(activities: [ActivitySummary], device: String, local: Set<String>,

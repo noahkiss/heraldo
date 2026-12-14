@@ -48,5 +48,7 @@ final class LiveReconcileTests: XCTestCase {
         let json = #"{"id": "lai_1", "device": "dev_me", "chain": 0, "state": "active", "requested_at": "2026-12-01T10:00:00.123456789Z"}"#
         let i = try JSON.decoder.decode(LiveInstance.self, from: Data(json.utf8))
         XCTAssertNotNil(i.requestedAt)
+        let bad = #"{"id": "lai_1", "device": "dev_me", "chain": 0, "state": "active", "requested_at": ""}"#
+        XCTAssertNil(try JSON.decoder.decode(LiveInstance.self, from: Data(bad.utf8)).requestedAt)
     }
 }
