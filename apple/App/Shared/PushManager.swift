@@ -107,6 +107,8 @@ final class PushManager {
             }
             await register(force: false)
         }
+        // Answers a notification button queued and could not send.
+        Task { await flushPendingAnswers() }
     }
 
     /// The Notifications row of the permissions sheet: the system prompt,
@@ -155,8 +157,10 @@ final class PushManager {
         log.error("push: APNs registration failed: \(error.localizedDescription, privacy: .public)")
     }
 
-    /// On foreground: report permissions again when they changed.
+    /// On foreground: send queued answers, and report permissions again
+    /// when they changed.
     func foreground() async {
+        Task { await flushPendingAnswers() }
         await readPermissions()
         await register(force: false)
     }
@@ -302,7 +306,10 @@ final class PushManager {
 
     func handle(_ response: UNNotificationResponse) async {
         let userInfo = response.notification.request.content.userInfo
-        guard let info = PushInfo(userInfo: userInfo) else { return }
+        guard let info = PushInfo(userInfo: userInfo) else {
+            log.error("push: response \(response.actionIdentifier, privacy: .public) has no heraldo payload")
+            return
+        }
         let model = AppModel.shared
         if let choice = PushCategory.approvalChoice(action: response.actionIdentifier, info),
            let approval = info.approval {
@@ -331,7 +338,7 @@ final class PushManager {
         case UNNotificationDefaultActionIdentifier:
             model.openEvent(info.id)
         default:
-            break
+            log.error("push: response \(response.actionIdentifier, privacy: .public) matched no action (approval in payload: \(info.approval != nil, privacy: .public))")
         }
     }
 
@@ -358,20 +365,110 @@ final class PushManager {
         }
     }
 
-    /// A button of an approval: answers it with the write token, in the
-    /// background. A 409 means it was answered elsewhere or expired.
+    // MARK: Approval answers
+
+    /// The pending answers, in the app group's defaults.
+    private let pendingAnswers = PendingAnswerStore()
+    /// The approvals with an answer request running now: one at a time per
+    /// approval, so a flush never races the button's own request.
+    private var answering: Set<String> = []
+    /// How long a notification button waits for its answer before it lets
+    /// the app go. The request keeps running; the answer stays queued.
+    static let answerDeadline: Double = 20
+
+    /// A button of an approval: queues the answer, then sends it with the
+    /// write token, in the background. The queue entry goes when the
+    /// server takes the answer or the approval is closed; otherwise the
+    /// next launch or foreground sends it again (`flushPendingAnswers`).
     private func answer(_ push: PushApproval, choice: String, eventID: String) async {
-        let model = AppModel.shared
-        let approval = Approval(id: push.id, eventID: eventID, state: Approval.pending, title: "", source: "",
-                                allow: push.allow, deny: push.deny)
+        // Queued before the first await: a launch that is suspended or
+        // killed mid-request loses nothing.
+        pendingAnswers.update {
+            $0.add(PendingAnswer(approvalID: push.id, eventID: eventID, choice: choice, queuedAt: .now))
+        }
+        log.info("push: queued answer \(choice, privacy: .public) for \(push.id, privacy: .public)")
+        let task = Task { await self.send(push.id, fromButton: true) }
+        if await Deadline.wait(for: task, seconds: Self.answerDeadline) == false {
+            log.error("push: answer for \(push.id, privacy: .public) still running after \(Int(Self.answerDeadline), privacy: .public) s; it stays queued")
+        }
+    }
+
+    /// Sends every queued answer: at launch and on foreground.
+    func flushPendingAnswers() async {
+        let dropped = pendingAnswers.update { $0.dropExpired() }
+        for a in dropped {
+            log.error("push: dropped answer for \(a.approvalID, privacy: .public): queued \(a.queuedAt, privacy: .public), too old")
+        }
+        let ids = pendingAnswers.load().entries.map(\.approvalID)
+        guard !ids.isEmpty else { return }
+        log.info("push: sending \(ids.count, privacy: .public) queued answer(s)")
+        for id in ids { await send(id, fromButton: false) }
+    }
+
+    /// One request for a queued answer, and what follows from its outcome.
+    private func send(_ approvalID: String, fromButton: Bool) async {
+        guard !answering.contains(approvalID) else {
+            log.info("push: answer for \(approvalID, privacy: .public) already being sent")
+            return
+        }
+        guard let entry = pendingAnswers.load().entry(approvalID) else { return }
+        answering.insert(approvalID)
+        defer { answering.remove(approvalID) }
+
+        log.info("push: sending answer \(entry.choice, privacy: .public) for \(approvalID, privacy: .public), try \(entry.attempts + 1, privacy: .public)")
         do {
-            let a = try await model.answer(approval, choice: choice)
-            log.info("push: answered \(a.id, privacy: .public) with \(choice, privacy: .public)")
-        } catch let e as HeraldoError where e.status == 409 {
-            await failed("Not answered", message: "The approval was already answered or has expired.",
-                         id: "approval-closed-\(push.id)")
+            let a = try await AppModel.shared.sendAnswer(approvalID, choice: entry.choice)
+            log.info("push: answered \(a.id, privacy: .public) with \(entry.choice, privacy: .public)")
+            await record(entry, .sent, error: nil, fromButton: fromButton)
         } catch {
-            await failed("Answer failed", error, id: "approval-failed-\(push.id)")
+            // A status from the server decides. A missing write token or
+            // server URL is final. Anything else, such as a URLError, means
+            // no answer: try again.
+            let outcome: PendingAnswerOutcome
+            switch error {
+            case let e as HeraldoError where e.status != nil: outcome = .of(status: e.status)
+            case HeraldoError.notConfigured, HeraldoError.badURL: outcome = .failed
+            default: outcome = .retry
+            }
+            log.error("push: answer for \(approvalID, privacy: .public) failed (\(String(describing: outcome), privacy: .public)): \(error.localizedDescription, privacy: .public)")
+            await record(entry, outcome, error: error, fromButton: fromButton)
+        }
+    }
+
+    private func record(_ entry: PendingAnswer, _ outcome: PendingAnswerOutcome, error: Error?, fromButton: Bool) async {
+        var outcome = outcome
+        // A request that reached the server before a timeout or a
+        // suspension, sent again: the 409 is our own answer.
+        if outcome == .closed, let a = try? await AppModel.shared.client().approval(id: entry.approvalID),
+           a.answer?.choice == entry.choice, a.answer?.by != "timeout" {
+            log.info("push: \(entry.approvalID, privacy: .public) already has this answer")
+            outcome = .sent
+        }
+        let disposition = pendingAnswers.update { $0.record(entry.approvalID, outcome) }
+        let center = UNUserNotificationCenter.current()
+        let failedID = "approval-failed-\(entry.approvalID)"
+        switch (outcome, disposition) {
+        case (.sent, _):
+            center.removeDeliveredNotifications(withIdentifiers: [failedID])
+            AppModel.shared.answered()
+        case (.closed, _):
+            log.info("push: \(entry.approvalID, privacy: .public) was closed elsewhere; dropped")
+            center.removeDeliveredNotifications(withIdentifiers: [failedID])
+            await failed("Not answered", message: "The approval was already answered or has expired.",
+                         id: "approval-closed-\(entry.approvalID)")
+        case (_, .gaveUp?):
+            log.error("push: gave up on the answer for \(entry.approvalID, privacy: .public)")
+            await failed("Answer failed", message: error?.localizedDescription ?? "The server did not take the answer.",
+                         id: failedID)
+        case (_, .kept?):
+            log.info("push: answer for \(entry.approvalID, privacy: .public) stays queued")
+            if fromButton {
+                await failed("Answer not sent yet",
+                             message: "Heraldo will send it when the app next opens. \(error?.localizedDescription ?? "")",
+                             id: failedID)
+            }
+        default:
+            break
         }
     }
 

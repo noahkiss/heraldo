@@ -328,6 +328,20 @@ final class AppModel {
         return answered
     }
 
+    /// Answers an approval from a notification button: the request only,
+    /// so the button's background time goes to the answer.
+    func sendAnswer(_ id: String, choice: String) async throws -> Approval {
+        let answered = try await client().answerApproval(id: id, ApprovalAnswerInput(choice: choice))
+        approvals[answered.id] = answered
+        return answered
+    }
+
+    /// After a button's answer: brings the approvals and the history up
+    /// to date, without holding up the button.
+    func answered() {
+        Task { await refresh([.approvals, .history, .unread]) }
+    }
+
     /// Reads one approval and keeps it, so every view shows its state.
     func reload(_ a: Approval) async {
         guard let fresh = try? await client().approval(id: a.id) else { return }
