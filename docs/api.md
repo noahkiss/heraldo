@@ -845,6 +845,15 @@ The app's side:
   has no update token, so only the state reports come. Without them the
   server keeps pushing on the channel of a dismissed activity until the
   activity ends; nothing shows.
+- An app update ends the app's activities with no state report, and a
+  channel push never fails, so the server would keep them `active`. On launch
+  and on each foreground, the app lists `GET /v1/activities` and reports
+  `{"state": "ended"}` for each `active` instance of its own device that
+  ActivityKit no longer lists. It skips an instance requested less than 60
+  seconds ago, since its push-to-start may still be on its way. It leaves
+  `starting` instances to the server's timeout. It reports each instance once
+  per launch, and keeps no failed report: the next foreground looks again.
+  The server then starts the next link with the next content push.
 - The app needs no code or entitlement for channels. The App ID needs the
   broadcast capability: in the Apple developer portal, Certificates, IDs &
   Profiles, Identifiers, the app's App ID, Push Notifications, Broadcast

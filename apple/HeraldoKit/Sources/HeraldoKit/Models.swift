@@ -778,10 +778,23 @@ public struct LiveInstance: Codable, Hashable, Sendable {
     /// starting, active, ended, dismissed, never-started or dead.
     public var state: String
     public var endReason: String?
+    /// When the server sent the push-to-start.
+    public var requestedAt: Date?
+
+    public init(id: String, device: String, chain: Int = 0, state: String, endReason: String? = nil,
+                requestedAt: Date? = nil) {
+        self.id = id
+        self.device = device
+        self.chain = chain
+        self.state = state
+        self.endReason = endReason
+        self.requestedAt = requestedAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, device, chain, state
         case endReason = "end_reason"
+        case requestedAt = "requested_at"
     }
 }
 

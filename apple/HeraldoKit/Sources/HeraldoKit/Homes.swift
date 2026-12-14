@@ -96,7 +96,8 @@ public struct ActivitySummary: Codable, Hashable, Identifiable, Sendable {
     }
 
     public init(key: String, activityID: String, state: String = "active", source: String,
-                content: ActivityContent? = nil, startedAt: Date? = nil, updatedAt: Date? = nil) {
+                content: ActivityContent? = nil, startedAt: Date? = nil, updatedAt: Date? = nil,
+                instances: [LiveInstance]? = nil) {
         self.key = key
         self.activityID = activityID
         self.state = state
@@ -104,6 +105,7 @@ public struct ActivitySummary: Codable, Hashable, Identifiable, Sendable {
         self.content = content
         self.startedAt = startedAt
         self.updatedAt = updatedAt
+        self.instances = instances
     }
 
     /// The content's title, else the key.

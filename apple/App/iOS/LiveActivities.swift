@@ -96,4 +96,42 @@ final class LiveActivities {
             await report(instance, r)
         }
     }
+
+    /// Instances reconcile() reported ended this launch.
+    private var reconciled: Set<String> = []
+
+    /// On launch and each foreground: report `ended` for this device's
+    /// active instances that ActivityKit no longer lists. An app update ends
+    /// every activity without a state update, and the server, pushing on a
+    /// channel, never hears of it. A failure is not kept in `pending`: the
+    /// next foreground looks again, so a stale end never goes out late.
+    func reconcile() async {
+        guard let device = PushManager.shared.deviceIdentifier,
+              ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let client: HeraldoClient
+        let activities: [ActivitySummary]
+        do {
+            client = try AppModel.shared.client()
+            guard let list = try await client.activities() else { return }
+            activities = list
+        } catch {
+            log.info("live: reconcile skipped: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        // Read after the fetch, so an activity that came up meanwhile counts.
+        let local = Set(Activity<ProgressAttributes>.activities.map(\.attributes.instance))
+        let ids = LiveReconcile.toEnd(activities: activities, device: device, local: local,
+                                      reported: reconciled, now: Date())
+        for id in ids {
+            do {
+                try await client.reportInstance(id: id, InstanceReport(device: device, state: "ended"))
+                reconciled.insert(id)
+                log.info("live: \(id, privacy: .public) is gone from the device; reported ended")
+            } catch let e as HeraldoError where e.status == 404 {
+                reconciled.insert(id)
+            } catch {
+                log.info("live: reconcile report for \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
 }

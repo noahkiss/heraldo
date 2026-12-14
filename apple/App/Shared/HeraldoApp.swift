@@ -22,7 +22,10 @@ struct HeraldoApp: App {
             case .active:
                 AppSync.shared.sceneActive()
                 Task { await PushManager.shared.foreground() }
-                Task { await LiveActivities.shared.flush() }
+                Task {
+                    await LiveActivities.shared.flush()
+                    await LiveActivities.shared.reconcile()
+                }
             case .background:
                 AppSync.shared.sceneBackground()
             default:
