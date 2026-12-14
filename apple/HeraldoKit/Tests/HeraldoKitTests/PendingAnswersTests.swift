@@ -12,7 +12,7 @@ final class PendingAnswersTests: XCTestCase {
         XCTAssertEqual(PendingAnswerOutcome.of(status: 200), .sent)
         XCTAssertEqual(PendingAnswerOutcome.of(status: 409), .closed)
         XCTAssertEqual(PendingAnswerOutcome.of(status: 404), .closed)
-        XCTAssertEqual(PendingAnswerOutcome.of(status: nil), .retry)
+        XCTAssertEqual(PendingAnswerOutcome.of(status: nil), .unreached)
         for s in [408, 429, 500, 502, 503] { XCTAssertEqual(PendingAnswerOutcome.of(status: s), .retry, "\(s)") }
         for s in [400, 401, 403, 422] { XCTAssertEqual(PendingAnswerOutcome.of(status: s), .failed, "\(s)") }
     }
@@ -50,6 +50,15 @@ final class PendingAnswersTests: XCTestCase {
         }
         XCTAssertEqual(q.record("a", .retry), .gaveUp)
         XCTAssertTrue(q.isEmpty)
+    }
+
+    /// A request that reached no server keeps the entry and counts no try.
+    func testUnreachedKeepsWithoutCounting() {
+        var q = PendingAnswers([answer("a")])
+        for _ in 0..<(PendingAnswers.maxAttempts * 2) {
+            XCTAssertEqual(q.record("a", .unreached), .kept)
+        }
+        XCTAssertEqual(q.entry("a")?.attempts, 0)
     }
 
     func testDropExpired() {

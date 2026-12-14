@@ -369,9 +369,10 @@ final class PushManager {
 
     /// The pending answers, in the app group's defaults.
     private let pendingAnswers = PendingAnswerStore()
-    /// The approvals with an answer request running now: one at a time per
-    /// approval, so a flush never races the button's own request.
-    private var answering: Set<String> = []
+    /// The answer request running now, per approval: one at a time, so a
+    /// flush never races the button's own request.
+    private var sending: [String: (token: Int, task: Task<Void, Never>)] = [:]
+    private var sendToken = 0
     /// How long a notification button waits for its answer before it lets
     /// the app go. The request keeps running; the answer stays queued.
     static let answerDeadline: Double = 20
@@ -390,6 +391,8 @@ final class PushManager {
         let task = Task { await self.send(push.id, fromButton: true) }
         if await Deadline.wait(for: task, seconds: Self.answerDeadline) == false {
             log.error("push: answer for \(push.id, privacy: .public) still running after \(Int(Self.answerDeadline), privacy: .public) s; it stays queued")
+            await failed("Answer not sent yet", message: "Heraldo will send it again the next time the app opens.",
+                         id: "approval-failed-\(push.id)")
         }
     }
 
@@ -405,30 +408,38 @@ final class PushManager {
         for id in ids { await send(id, fromButton: false) }
     }
 
-    /// One request for a queued answer, and what follows from its outcome.
+    /// Sends a queued answer. A request already running for it is waited
+    /// for first; then what is still queued goes again.
     private func send(_ approvalID: String, fromButton: Bool) async {
-        guard !answering.contains(approvalID) else {
-            log.info("push: answer for \(approvalID, privacy: .public) already being sent")
-            return
+        if let running = sending[approvalID] {
+            log.info("push: answer for \(approvalID, privacy: .public) already being sent; waiting for it")
+            await running.task.value
         }
-        guard let entry = pendingAnswers.load().entry(approvalID) else { return }
-        answering.insert(approvalID)
-        defer { answering.remove(approvalID) }
+        guard sending[approvalID] == nil, pendingAnswers.load().entry(approvalID) != nil else { return }
+        sendToken += 1
+        let token = sendToken
+        let task = Task { await self.attempt(approvalID, fromButton: fromButton) }
+        sending[approvalID] = (token, task)
+        await task.value
+        if sending[approvalID]?.token == token { sending[approvalID] = nil }
+    }
 
+    /// One request for a queued answer, and what follows from its outcome.
+    private func attempt(_ approvalID: String, fromButton: Bool) async {
+        guard let entry = pendingAnswers.load().entry(approvalID) else { return }
         log.info("push: sending answer \(entry.choice, privacy: .public) for \(approvalID, privacy: .public), try \(entry.attempts + 1, privacy: .public)")
         do {
             let a = try await AppModel.shared.sendAnswer(approvalID, choice: entry.choice)
             log.info("push: answered \(a.id, privacy: .public) with \(entry.choice, privacy: .public)")
             await record(entry, .sent, error: nil, fromButton: fromButton)
         } catch {
-            // A status from the server decides. A missing write token or
-            // server URL is final. Anything else, such as a URLError, means
-            // no answer: try again.
+            // A status from the server decides. Anything else, such as a
+            // URLError or credentials not read yet, reached no server.
             let outcome: PendingAnswerOutcome
-            switch error {
-            case let e as HeraldoError where e.status != nil: outcome = .of(status: e.status)
-            case HeraldoError.notConfigured, HeraldoError.badURL: outcome = .failed
-            default: outcome = .retry
+            if let e = error as? HeraldoError, let status = e.status {
+                outcome = .of(status: status)
+            } else {
+                outcome = .unreached
             }
             log.error("push: answer for \(approvalID, privacy: .public) failed (\(String(describing: outcome), privacy: .public)): \(error.localizedDescription, privacy: .public)")
             await record(entry, outcome, error: error, fromButton: fromButton)
@@ -464,7 +475,7 @@ final class PushManager {
             log.info("push: answer for \(entry.approvalID, privacy: .public) stays queued")
             if fromButton {
                 await failed("Answer not sent yet",
-                             message: "Heraldo will send it when the app next opens. \(error?.localizedDescription ?? "")",
+                             message: "Heraldo will send it again the next time the app opens. \(error?.localizedDescription ?? "")",
                              id: failedID)
             }
         default:

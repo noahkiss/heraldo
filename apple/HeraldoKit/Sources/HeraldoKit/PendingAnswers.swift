@@ -19,9 +19,9 @@ public struct PendingAnswer: Equatable, Sendable {
         self.attempts = attempts
     }
 
-    // A property list, not Codable: the store is written on the action
-    // path of a background launch, where a first Codable use of a type can
-    // spend seconds in the Swift runtime's conformance lookup.
+    // A property list, not Codable: the store is written first thing on
+    // the action path of a background launch, and should cost as little
+    // as it can there.
     var plist: [String: Any] {
         ["approval": approvalID, "event": eventID, "choice": choice, "queued": queuedAt, "attempts": attempts]
     }
@@ -41,14 +41,18 @@ public enum PendingAnswerOutcome: Equatable, Sendable {
     case sent
     /// The approval was answered elsewhere, expired, or is gone: 409 or 404.
     case closed
-    /// No answer from the server, a timeout, or a server error: send again later.
+    /// A server error, or a busy server: send again later. Counts as a try.
     case retry
+    /// No answer from the server at all, such as no network, or no
+    /// credentials yet: send again later. Does not count as a try; only
+    /// `PendingAnswers.maxAge` bounds it.
+    case unreached
     /// The server refused the request for good, such as a bad token.
     case failed
 
     /// The outcome of an HTTP status; nil when the request got no answer.
     public static func of(status: Int?) -> PendingAnswerOutcome {
-        guard let status else { return .retry }
+        guard let status else { return .unreached }
         switch status {
         case 200..<300: return .sent
         case 404, 409: return .closed
@@ -63,7 +67,8 @@ public enum PendingAnswerOutcome: Equatable, Sendable {
 /// suspended or killed mid-request loses nothing; the app sends what is
 /// left at the next launch or foreground.
 public struct PendingAnswers: Equatable, Sendable {
-    /// After this many requests without a final outcome, the app gives up.
+    /// After this many requests the server answered without a final
+    /// outcome (`retry`), the app gives up.
     public static let maxAttempts = 8
     /// An answer older than this is dropped unsent: an approval expires
     /// after 7 days at most.
@@ -115,6 +120,8 @@ public struct PendingAnswers: Equatable, Sendable {
                 entries.remove(at: i)
                 return .gaveUp
             }
+            return .kept
+        case .unreached:
             return .kept
         }
     }
